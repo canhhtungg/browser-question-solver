@@ -1,37 +1,61 @@
 import {
+  CLOUD_PRESET_MODELS,
+  LOCAL_PRESET_MODELS,
   PROVIDER_PRESETS,
   defaults,
+  getActiveShortcut,
   getSettings,
   isLocalBaseUrl,
-  isPresetModel,
   normalizeBaseUrl,
+  openShortcutsPage,
   parseExtraHeaders,
+  parseShortcutTokens,
   saveSettings,
   validBaseUrl,
+  type ProviderMode,
   type WireApi,
 } from "../shared/settings";
 
 const CUSTOM_VALUE = "__custom__";
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const presetButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".seg-btn"));
-  const localGuide = document.querySelector<HTMLDivElement>("#localGuide")!;
-  const localGuideTitle = document.querySelector<HTMLSpanElement>("#localGuideTitle")!;
-  const localGuideBody = document.querySelector<HTMLDivElement>("#localGuideBody")!;
+  const modeButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".seg-item"));
+  const langButtons = Array.from(document.querySelectorAll<HTMLButtonElement>(".pill-btn"));
+
+  const localNote = document.querySelector<HTMLDivElement>("#localNote")!;
+  const localNoteBody = document.querySelector<HTMLDivElement>("#localNoteBody")!;
+
+  const baseUrlField = document.querySelector<HTMLDivElement>("#baseUrlField")!;
   const baseUrlInput = document.querySelector<HTMLInputElement>("#baseUrl")!;
+
+  const apiKeyField = document.querySelector<HTMLDivElement>("#apiKeyField")!;
   const apiKeyInput = document.querySelector<HTMLInputElement>("#apiKey")!;
-  const apiKeyBadge = document.querySelector<HTMLSpanElement>("#apiKeyBadge")!;
+  const apiKeyHint = document.querySelector<HTMLParagraphElement>("#apiKeyHint")!;
   const toggleKeyButton = document.querySelector<HTMLButtonElement>("#toggleKey")!;
-  const wireApiSelect = document.querySelector<HTMLSelectElement>("#wireApi")!;
+  const clearKeyButton = document.querySelector<HTMLButtonElement>("#clearKey")!;
+
   const modelSelect = document.querySelector<HTMLSelectElement>("#model")!;
-  const customModelWrap = document.querySelector<HTMLDivElement>("#customModelWrap")!;
+  const customModelField = document.querySelector<HTMLDivElement>("#customModelField")!;
   const customModelInput = document.querySelector<HTMLInputElement>("#customModel")!;
+
+  const wireApiField = document.querySelector<HTMLDivElement>("#wireApiField")!;
+  const wireApiSelect = document.querySelector<HTMLSelectElement>("#wireApi")!;
+
+  const shortcutDisplay = document.querySelector<HTMLSpanElement>("#shortcutDisplay")!;
+  const changeShortcutButton = document.querySelector<HTMLButtonElement>("#changeShortcut")!;
+
   const advancedBox = document.querySelector<HTMLDetailsElement>("#advancedBox")!;
+  const advBaseUrlWrap = document.querySelector<HTMLDivElement>("#advBaseUrlWrap")!;
+  const advBaseUrlInput = document.querySelector<HTMLInputElement>("#advBaseUrl")!;
+  const advWireApiWrap = document.querySelector<HTMLDivElement>("#advWireApiWrap")!;
+  const advWireApiSelect = document.querySelector<HTMLSelectElement>("#advWireApi")!;
   const extraHeadersInput = document.querySelector<HTMLTextAreaElement>("#extraHeaders")!;
-  const languageSelect = document.querySelector<HTMLSelectElement>("#language")!;
+
   const testButton = document.querySelector<HTMLButtonElement>("#test")!;
-  const clearButton = document.querySelector<HTMLButtonElement>("#clear")!;
   const message = document.querySelector<HTMLDivElement>("#message")!;
+
+  let activeMode: ProviderMode = "ollama";
+  let activeLang = "vi";
 
   const report = (text: string, error = false) => {
     message.hidden = false;
@@ -39,93 +63,209 @@ document.addEventListener("DOMContentLoaded", async () => {
     message.className = error ? "feedback error" : "feedback";
   };
 
-  const syncCustomVisibility = () => {
+  const syncClearButton = () => {
+    clearKeyButton.hidden = !apiKeyInput.value.trim();
+  };
+
+  const syncLangButtons = () => {
+    for (const btn of langButtons) {
+      const selected = btn.dataset.lang === activeLang;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-checked", String(selected));
+    }
+  };
+
+  const syncCustomModel = () => {
     const isCustom = modelSelect.value === CUSTOM_VALUE;
-    customModelWrap.hidden = !isCustom;
+    customModelField.hidden = !isCustom;
     customModelInput.required = isCustom;
   };
 
-  const resolveModel = (): string => {
-    if (modelSelect.value === CUSTOM_VALUE) {
-      return customModelInput.value.trim();
-    }
-    return modelSelect.value;
-  };
+  const populateModelOptions = (mode: ProviderMode, selectedModel: string) => {
+    modelSelect.innerHTML = "";
 
-  const setModelValue = (model: string) => {
-    if (isPresetModel(model)) {
-      modelSelect.value = model;
+    const addOption = (value: string, label: string) => {
+      const opt = document.createElement("option");
+      opt.value = value;
+      opt.textContent = label;
+      modelSelect.append(opt);
+    };
+
+    if (mode === "ollama" || mode === "lmstudio") {
+      for (const m of LOCAL_PRESET_MODELS) addOption(m.id, m.label);
+    } else if (mode === "openai") {
+      for (const m of CLOUD_PRESET_MODELS) addOption(m.id, m.label);
+    } else {
+      for (const m of CLOUD_PRESET_MODELS) addOption(m.id, m.label);
+      for (const m of LOCAL_PRESET_MODELS) addOption(m.id, m.label);
+    }
+    addOption(CUSTOM_VALUE, "Model khác (tự nhập)…");
+
+    const hasPreset = Array.from(modelSelect.options).some((opt) => opt.value === selectedModel);
+    if (hasPreset) {
+      modelSelect.value = selectedModel;
     } else {
       modelSelect.value = CUSTOM_VALUE;
-      customModelInput.value = model;
+      customModelInput.value = selectedModel;
     }
-    syncCustomVisibility();
+    syncCustomModel();
   };
 
-  const syncEndpointUI = () => {
-    const normalized = normalizeBaseUrl(baseUrlInput.value);
-    const local = isLocalBaseUrl(normalized);
+  const getCurrentBaseUrl = (): string => {
+    const raw = activeMode === "custom" ? baseUrlInput.value : advBaseUrlInput.value;
+    return normalizeBaseUrl(raw);
+  };
 
-    if (local) {
-      apiKeyBadge.textContent = "Tùy chọn khi chạy local";
-      apiKeyBadge.className = "field-tag";
-      apiKeyInput.placeholder = "Để trống nếu chạy Ollama / LM Studio";
+  const getCurrentWireApi = (): WireApi => {
+    const val = activeMode === "custom" ? wireApiSelect.value : advWireApiSelect.value;
+    return val === "responses" ? "responses" : "chat_completions";
+  };
+
+  const resolveModel = (): string => {
+    return modelSelect.value === CUSTOM_VALUE ? customModelInput.value.trim() : modelSelect.value;
+  };
+
+  const applyModeUI = (mode: ProviderMode, options: { resetToPreset?: boolean; currentModel?: string } = {}) => {
+    activeMode = mode;
+
+    for (const btn of modeButtons) {
+      const selected = btn.dataset.mode === mode;
+      btn.classList.toggle("active", selected);
+      btn.setAttribute("aria-selected", String(selected));
+    }
+
+    const preset = PROVIDER_PRESETS.find((p) => p.id === mode);
+    if (options.resetToPreset && preset) {
+      advBaseUrlInput.value = preset.baseUrl;
+      baseUrlInput.value = preset.baseUrl;
+      advWireApiSelect.value = preset.wireApi;
+      wireApiSelect.value = preset.wireApi;
+    }
+
+    const isLocalMode = mode === "ollama" || mode === "lmstudio";
+    const isCustomMode = mode === "custom";
+
+    // Only show what's relevant for each provider mode!
+    baseUrlField.hidden = !isCustomMode;
+    wireApiField.hidden = !isCustomMode;
+    apiKeyField.hidden = isLocalMode;
+
+    // Advanced drawer exposes hidden technical fields for preset modes, and only extraHeaders for custom mode.
+    advBaseUrlWrap.hidden = isCustomMode;
+    advWireApiWrap.hidden = isCustomMode;
+
+    if (mode === "ollama") {
+      localNote.hidden = false;
+      localNoteBody.innerHTML =
+        `<p>Chạy miễn phí trên máy — không cần API key.</p>` +
+        `<p>Tải model: <code>ollama pull qwen3.5:9b</code> · Bật CORS: <code>OLLAMA_ORIGINS=*</code></p>`;
+    } else if (mode === "lmstudio") {
+      localNote.hidden = false;
+      localNoteBody.innerHTML =
+        `<p>Chạy miễn phí qua LM Studio — không cần API key.</p>` +
+        `<p>Mở <strong>Developer → Local Server</strong>, bật <strong>Enable CORS</strong> và nhấn <strong>Start Server</strong>.</p>`;
     } else {
-      apiKeyBadge.textContent = "Bắt buộc";
-      apiKeyBadge.className = "field-tag required";
+      localNote.hidden = true;
+    }
+
+    if (isCustomMode) {
+      const localCustom = isLocalBaseUrl(baseUrlInput.value);
+      apiKeyInput.placeholder = localCustom ? "Không bắt buộc với localhost" : "sk-...";
+      apiKeyHint.textContent = localCustom
+        ? "Để trống nếu máy chủ local không yêu cầu xác thực."
+        : "Lưu cục bộ trong trình duyệt, chỉ gửi tới Base URL ở trên.";
+    } else {
       apiKeyInput.placeholder = "sk-...";
+      apiKeyHint.textContent = "Tạo tại platform.openai.com/api-keys · Chỉ lưu cục bộ trên máy bạn.";
     }
 
-    const activePreset = PROVIDER_PRESETS.find((p) => p.baseUrl === normalized)?.id ?? null;
-    for (const button of presetButtons) {
-      const selected = button.dataset.preset === activePreset;
-      button.classList.toggle("active", selected);
-      button.setAttribute("aria-selected", String(selected));
-    }
-
-    if (normalized.includes(":11434")) {
-      localGuide.hidden = false;
-      localGuideTitle.textContent = "Thiết lập nhanh Ollama Local";
-      localGuideBody.innerHTML =
-        `<p>1. Tải model đọc ảnh: <code>ollama pull qwen3.5:9b</code></p>` +
-        `<p>2. Bật CORS cho extension: đặt biến môi trường <code>OLLAMA_ORIGINS=*</code> rồi khởi động lại Ollama.</p>`;
-    } else if (normalized.includes(":1234")) {
-      localGuide.hidden = false;
-      localGuideTitle.textContent = "Thiết lập nhanh LM Studio";
-      localGuideBody.innerHTML =
-        `<p>1. Tải và load model Vision (ví dụ <code>Qwen3.5-9B</code>) trong LM Studio.</p>` +
-        `<p>2. Vào tab <strong>Developer → Local Server</strong>, bật <strong>Enable CORS</strong> và nhấn <strong>Start Server</strong>.</p>`;
-    } else {
-      localGuide.hidden = true;
-    }
+    const nextModel = options.resetToPreset && preset
+      ? preset.model
+      : options.currentModel ?? resolveModel();
+    populateModelOptions(mode, nextModel);
+    syncClearButton();
   };
 
+  // Load initial settings
   const saved = await getSettings();
   baseUrlInput.value = saved.baseUrl;
+  advBaseUrlInput.value = saved.baseUrl;
   apiKeyInput.value = saved.apiKey;
   wireApiSelect.value = saved.wireApi;
+  advWireApiSelect.value = saved.wireApi;
   extraHeadersInput.value = saved.extraHeaders;
-  languageSelect.value = saved.language;
-  setModelValue(saved.model);
+  activeLang = saved.language === "en" ? "en" : "vi";
   if (saved.extraHeaders) {
     advancedBox.open = true;
   }
-  syncEndpointUI();
 
-  for (const button of presetButtons) {
-    button.onclick = () => {
-      const preset = PROVIDER_PRESETS.find((p) => p.id === button.dataset.preset);
-      if (!preset) return;
-      baseUrlInput.value = preset.baseUrl;
-      wireApiSelect.value = preset.wireApi;
-      setModelValue(preset.model);
-      syncEndpointUI();
+  const refreshShortcut = async () => {
+    const shortcut = await getActiveShortcut();
+    const tokens = parseShortcutTokens(shortcut);
+    shortcutDisplay.innerHTML = "";
+    if (tokens.length === 0) {
+      const empty = document.createElement("span");
+      empty.className = "shortcut-empty";
+      empty.textContent = "Chưa đặt";
+      shortcutDisplay.append(empty);
+      return;
+    }
+    for (const token of tokens) {
+      const kbd = document.createElement("kbd");
+      kbd.textContent = token;
+      shortcutDisplay.append(kbd);
+    }
+  };
+
+  syncLangButtons();
+  applyModeUI(saved.providerMode, { currentModel: saved.model });
+  await refreshShortcut();
+
+  window.addEventListener("focus", () => void refreshShortcut());
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState === "visible") void refreshShortcut();
+  });
+
+  changeShortcutButton.onclick = () => {
+    void openShortcutsPage();
+  };
+
+  // Events
+  for (const btn of modeButtons) {
+    btn.onclick = () => {
+      const nextMode = btn.dataset.mode as ProviderMode;
+      if (nextMode === activeMode) return;
+      applyModeUI(nextMode, { resetToPreset: nextMode !== "custom" });
       message.hidden = true;
     };
   }
 
-  baseUrlInput.addEventListener("input", syncEndpointUI);
-  modelSelect.addEventListener("change", syncCustomVisibility);
+  for (const btn of langButtons) {
+    btn.onclick = () => {
+      activeLang = btn.dataset.lang === "en" ? "en" : "vi";
+      syncLangButtons();
+    };
+  }
+
+  baseUrlInput.addEventListener("input", () => {
+    advBaseUrlInput.value = baseUrlInput.value;
+    if (activeMode === "custom") {
+      const localCustom = isLocalBaseUrl(baseUrlInput.value);
+      apiKeyInput.placeholder = localCustom ? "Không bắt buộc với localhost" : "sk-...";
+    }
+  });
+  advBaseUrlInput.addEventListener("input", () => {
+    baseUrlInput.value = advBaseUrlInput.value;
+  });
+  wireApiSelect.addEventListener("change", () => {
+    advWireApiSelect.value = wireApiSelect.value;
+  });
+  advWireApiSelect.addEventListener("change", () => {
+    wireApiSelect.value = advWireApiSelect.value;
+  });
+
+  apiKeyInput.addEventListener("input", syncClearButton);
+  modelSelect.addEventListener("change", syncCustomModel);
 
   toggleKeyButton.onclick = () => {
     const showing = apiKeyInput.type === "text";
@@ -133,21 +273,28 @@ document.addEventListener("DOMContentLoaded", async () => {
     toggleKeyButton.textContent = showing ? "Hiện" : "Ẩn";
   };
 
+  clearKeyButton.onclick = async () => {
+    apiKeyInput.value = "";
+    syncClearButton();
+    await saveSettings({ apiKey: "" });
+    report("Đã xóa API key khỏi trình duyệt.");
+  };
+
   document.querySelector("#settingsForm")!.addEventListener("submit", async (event) => {
     event.preventDefault();
-    const baseUrl = normalizeBaseUrl(baseUrlInput.value);
-    const apiKey = apiKeyInput.value.trim();
-    const wireApi: WireApi = wireApiSelect.value === "responses" ? "responses" : "chat_completions";
+    const baseUrl = getCurrentBaseUrl();
+    const local = isLocalBaseUrl(baseUrl);
+    const apiKey = activeMode === "ollama" || activeMode === "lmstudio" ? "" : apiKeyInput.value.trim();
+    const wireApi = getCurrentWireApi();
     const model = resolveModel();
     const extraHeaders = extraHeadersInput.value.trim();
-    const local = isLocalBaseUrl(baseUrl);
 
     if (!validBaseUrl(baseUrl)) {
       report("Base URL phải là địa chỉ HTTPS hợp lệ hoặc HTTP localhost.", true);
       return;
     }
     if (!local && !apiKey) {
-      report("Vui lòng nhập API key cho máy chủ từ xa.", true);
+      report("Vui lòng nhập API key.", true);
       return;
     }
     if (!model) {
@@ -162,24 +309,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     baseUrlInput.value = baseUrl;
+    advBaseUrlInput.value = baseUrl;
     await saveSettings({
+      providerMode: activeMode,
       baseUrl,
       apiKey,
       wireApi,
       model,
       extraHeaders,
-      language: languageSelect.value,
+      language: activeLang,
     });
-    syncEndpointUI();
-    report("Đã lưu cài đặt thành công.");
+    report("Đã lưu cài đặt.");
   });
 
   testButton.onclick = () => {
-    const baseUrl = normalizeBaseUrl(baseUrlInput.value);
-    const apiKey = apiKeyInput.value.trim();
+    const baseUrl = getCurrentBaseUrl();
+    const local = isLocalBaseUrl(baseUrl);
+    const apiKey = activeMode === "ollama" || activeMode === "lmstudio" ? "" : apiKeyInput.value.trim();
     const model = resolveModel() || defaults.model;
     const extraHeaders = extraHeadersInput.value.trim();
-    const local = isLocalBaseUrl(baseUrl);
 
     if (!validBaseUrl(baseUrl)) {
       report("Base URL không hợp lệ.", true);
@@ -211,11 +359,5 @@ document.addEventListener("DOMContentLoaded", async () => {
         report(response.detail || "Kết nối thành công.");
       }
     );
-  };
-
-  clearButton.onclick = async () => {
-    apiKeyInput.value = "";
-    await saveSettings({ apiKey: "" });
-    report("Đã xóa API key khỏi trình duyệt.");
   };
 });

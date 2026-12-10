@@ -1,39 +1,60 @@
-import { getSettings, isConfigured, isLocalBaseUrl } from "../shared/settings";
+import {
+  getActiveShortcut,
+  getSettings,
+  isConfigured,
+  isLocalBaseUrl,
+  parseShortcutTokens,
+} from "../shared/settings";
 
 document.addEventListener("DOMContentLoaded", async () => {
-  const status = document.querySelector<HTMLElement>("#status")!;
-  const statusTitle = document.querySelector<HTMLElement>("#statusTitle")!;
   const statusMeta = document.querySelector<HTMLElement>("#statusMeta")!;
-  const modeLabel = document.querySelector<HTMLElement>("#modeLabel")!;
+  const statusDot = document.querySelector<HTMLElement>("#statusDot")!;
   const modeBadge = document.querySelector<HTMLElement>("#modeBadge")!;
+  const modelLabel = document.querySelector<HTMLElement>("#modelLabel")!;
+  const shortcutKeys = document.querySelector<HTMLElement>("#shortcutKeys")!;
   const selectButton = document.querySelector<HTMLButtonElement>("#select")!;
   const optionsButton = document.querySelector<HTMLButtonElement>("#options")!;
-  const optionsButtonLabel = optionsButton.querySelector("span")!;
+  const optionsLabel = optionsButton.querySelector("span")!;
 
-  const settings = await getSettings();
+  const [settings, activeShortcut] = await Promise.all([getSettings(), getActiveShortcut()]);
   const local = isLocalBaseUrl(settings.baseUrl);
   const ready = isConfigured(settings);
+
+  const tokens = parseShortcutTokens(activeShortcut);
+  shortcutKeys.innerHTML = "";
+  for (const token of tokens) {
+    const kbd = document.createElement("kbd");
+    kbd.textContent = token;
+    shortcutKeys.append(kbd);
+  }
+  shortcutKeys.hidden = tokens.length === 0;
+
+  const modeNames: Record<string, string> = {
+    ollama: "Ollama",
+    lmstudio: "LM Studio",
+    openai: "OpenAI",
+    custom: local ? "Local" : "Custom",
+  };
 
   let host = settings.baseUrl;
   try {
     host = new URL(settings.baseUrl).host;
   } catch {
-    // Keep raw value on malformed URL
+    // Keep raw host text
   }
 
-  modeBadge.textContent = local ? "Local" : "Cloud";
-  modeBadge.className = local ? "mode-badge" : "mode-badge cloud";
-  modeLabel.textContent = local ? "AI Local · Miễn phí" : "OpenAI-compatible API";
+  modeBadge.textContent = modeNames[settings.providerMode] || (local ? "Local" : "API");
+  modelLabel.textContent = settings.model;
 
   if (ready) {
-    status.className = "status ok";
-    statusTitle.textContent = `Sẵn sàng · ${settings.model}`;
-    statusMeta.textContent = local ? `Local server · ${host}` : host;
+    statusDot.className = "status-dot ok";
+    statusMeta.className = "";
+    statusMeta.textContent = `Sẵn sàng · ${host}`;
   } else {
-    status.className = "status bad";
-    statusTitle.textContent = "Chưa nhập API key";
-    statusMeta.textContent = `Cần key cho ${host}`;
-    optionsButtonLabel.textContent = "Thiết lập API key / AI Local";
+    statusDot.className = "status-dot bad";
+    statusMeta.className = "error";
+    statusMeta.textContent = "Chưa nhập API key";
+    optionsLabel.textContent = "Thiết lập kết nối";
   }
 
   selectButton.onclick = () => {
@@ -46,10 +67,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       (response?: { ok?: boolean; error?: string }) => {
         const err = chrome.runtime.lastError?.message;
         if (err || !response?.ok) {
-          status.className = "status bad";
-          statusTitle.textContent = "Không thể khoanh vùng";
-          statusMeta.textContent =
-            response?.error || err || "Trang hiện tại không hỗ trợ chạy tiện ích.";
+          statusDot.className = "status-dot bad";
+          statusMeta.className = "error";
+          statusMeta.textContent = response?.error || err || "Không hỗ trợ trên trang này.";
           return;
         }
         window.close();

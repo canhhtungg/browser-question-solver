@@ -1,6 +1,8 @@
 export type WireApi = "responses" | "chat_completions";
+export type ProviderMode = "ollama" | "lmstudio" | "openai" | "custom";
 
 export interface Settings {
+  providerMode: ProviderMode;
   baseUrl: string;
   apiKey: string;
   wireApi: WireApi;
@@ -10,7 +12,7 @@ export interface Settings {
 }
 
 export interface ProviderPreset {
-  id: "ollama" | "lmstudio" | "openai";
+  id: Exclude<ProviderMode, "custom">;
   label: string;
   baseUrl: string;
   wireApi: WireApi;
@@ -42,25 +44,21 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
 ] as const;
 
 export const LOCAL_PRESET_MODELS = [
-  "qwen3.5:9b",
-  "qwen3.5:4b",
-  "qwen3-vl:8b",
-  "qwen3.8:27b",
+  { id: "qwen3.5:9b", label: "Qwen 3.5 9B — Khuyên dùng (Vision, ~6GB VRAM)" },
+  { id: "qwen3.5:4b", label: "Qwen 3.5 4B — Nhẹ, nhanh cho máy cấu hình vừa" },
+  { id: "qwen3-vl:8b", label: "Qwen3-VL 8B — Vision" },
+  { id: "qwen3.8:27b", label: "Qwen 3.8 27B — Máy mạnh (≥ 24GB VRAM)" },
 ] as const;
 
 export const CLOUD_PRESET_MODELS = [
-  "gpt-6.2-sol",
-  "gpt-6.2-astra",
-  "gpt-6.1-sol",
-  "gpt-6-astra",
-] as const;
-
-export const PRESET_MODELS = [
-  ...LOCAL_PRESET_MODELS,
-  ...CLOUD_PRESET_MODELS,
+  { id: "gpt-6.2-sol", label: "GPT-6.2 Sol — Mới nhất, nhanh & tối ưu chi phí" },
+  { id: "gpt-6.2-astra", label: "GPT-6.2 Astra — Suy luận mạnh nhất" },
+  { id: "gpt-6.1-sol", label: "GPT-6.1 Sol" },
+  { id: "gpt-6-astra", label: "GPT-6 Astra" },
 ] as const;
 
 export const defaults: Settings = {
+  providerMode: "ollama",
   baseUrl: "http://127.0.0.1:11434/v1",
   apiKey: "",
   wireApi: "chat_completions",
@@ -73,6 +71,20 @@ export function normalizeBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
   if (!trimmed) return defaults.baseUrl;
   return trimmed;
+}
+
+export function inferProviderMode(baseUrl: string): ProviderMode {
+  const normalized = normalizeBaseUrl(baseUrl);
+  if (normalized === "http://127.0.0.1:11434/v1" || normalized === "http://localhost:11434/v1") {
+    return "ollama";
+  }
+  if (normalized === "http://127.0.0.1:1234/v1" || normalized === "http://localhost:1234/v1") {
+    return "lmstudio";
+  }
+  if (normalized === "https://api.openai.com/v1") {
+    return "openai";
+  }
+  return "custom";
 }
 
 export function isLocalBaseUrl(raw: string): boolean {
@@ -106,9 +118,7 @@ export function parseExtraHeaders(raw: string): Record<string, string> {
   try {
     parsed = JSON.parse(trimmed);
   } catch {
-    throw new Error(
-      'HTTP Headers bổ sung phải là JSON hợp lệ, ví dụ: {"X-Custom-Header": "value"}'
-    );
+    throw new Error('HTTP Headers bổ sung phải là JSON hợp lệ, ví dụ: {"X-Custom-Header": "value"}');
   }
   if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
     throw new Error('HTTP Headers bổ sung phải là JSON object dạng {"Tên-Header": "Giá trị"}.');
@@ -131,6 +141,13 @@ export async function getSettings(): Promise<Settings> {
     typeof saved.baseUrl === "string" && saved.baseUrl.trim()
       ? normalizeBaseUrl(saved.baseUrl)
       : defaults.baseUrl;
+  const providerMode: ProviderMode =
+    saved.providerMode === "ollama" ||
+    saved.providerMode === "lmstudio" ||
+    saved.providerMode === "openai" ||
+    saved.providerMode === "custom"
+      ? saved.providerMode
+      : inferProviderMode(baseUrl);
   const apiKey = typeof saved.apiKey === "string" ? saved.apiKey.trim() : "";
   const wireApi: WireApi = saved.wireApi === "responses" ? "responses" : "chat_completions";
   const model =
@@ -140,13 +157,18 @@ export async function getSettings(): Promise<Settings> {
     typeof saved.language === "string" && saved.language.trim()
       ? saved.language.trim()
       : defaults.language;
-  return { baseUrl, apiKey, wireApi, model, extraHeaders, language };
+  return { providerMode, baseUrl, apiKey, wireApi, model, extraHeaders, language };
 }
 
 export async function saveSettings(partial: Partial<Settings>): Promise<Settings> {
   const current = await getSettings();
+  const baseUrl =
+    partial.baseUrl !== undefined ? normalizeBaseUrl(partial.baseUrl) : current.baseUrl;
+  const providerMode: ProviderMode =
+    partial.providerMode ?? (partial.baseUrl !== undefined ? inferProviderMode(baseUrl) : current.providerMode);
   const next: Settings = {
-    baseUrl: partial.baseUrl !== undefined ? normalizeBaseUrl(partial.baseUrl) : current.baseUrl,
+    providerMode,
+    baseUrl,
     apiKey: partial.apiKey !== undefined ? partial.apiKey.trim() : current.apiKey,
     wireApi:
       partial.wireApi === "chat_completions" || partial.wireApi === "responses"
@@ -165,6 +187,53 @@ export async function saveSettings(partial: Partial<Settings>): Promise<Settings
   return next;
 }
 
-export function isPresetModel(model: string): boolean {
-  return (PRESET_MODELS as readonly string[]).includes(model);
+export async function getActiveShortcut(): Promise<string> {
+  if (!chrome.commands?.getAll) return "";
+  try {
+    const commands = await chrome.commands.getAll();
+    const cmd = commands.find((item) => item.name === "start-selection");
+    return cmd?.shortcut?.trim() || "";
+  } catch {
+    return "";
+  }
+}
+
+export function parseShortcutTokens(shortcut: string): string[] {
+  const trimmed = shortcut.trim();
+  if (!trimmed) return [];
+  if (trimmed.includes("+")) {
+    return trimmed
+      .split("+")
+      .map((part) => part.trim())
+      .filter(Boolean);
+  }
+  // macOS chrome.commands often returns compact symbols like "⌘⇧S" or "⌃⇧S"
+  const symbols = new Set(["⌘", "⇧", "⌥", "⌃"]);
+  const tokens: string[] = [];
+  let rest = "";
+  for (const ch of Array.from(trimmed)) {
+    if (symbols.has(ch)) {
+      if (rest) {
+        tokens.push(rest);
+        rest = "";
+      }
+      tokens.push(ch);
+    } else {
+      rest += ch;
+    }
+  }
+  if (rest) tokens.push(rest);
+  return tokens;
+}
+
+export function getShortcutsPageUrl(): string {
+  const isEdge = typeof navigator !== "undefined" && /\bEdg\//.test(navigator.userAgent);
+  return isEdge ? "edge://extensions/shortcuts" : "chrome://extensions/shortcuts";
+}
+
+export async function openShortcutsPage(): Promise<void> {
+  const url = getShortcutsPageUrl();
+  if (chrome.tabs?.create) {
+    await chrome.tabs.create({ url });
+  }
 }
