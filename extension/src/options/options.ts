@@ -394,9 +394,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       };
 
       if (response.ok) {
+        baseUrlInput.value = baseUrl;
+        advBaseUrlInput.value = baseUrl;
+        await saveSettings({
+          providerMode: activeMode,
+          baseUrl,
+          apiKey,
+          wireApi: getCurrentWireApi(),
+          model,
+          extraHeaders: extraHeadersRaw,
+          language: activeLang,
+        });
+
         const models = Array.isArray(body.data) ? body.data : [];
         if (models.length === 0) {
-          report(`Kết nối ${host} thành công · Sẵn sàng.`);
+          report(`Kết nối ${host} thành công · Đã lưu cài đặt.`);
           return;
         }
         const found = models.some(
@@ -406,7 +418,7 @@ document.addEventListener("DOMContentLoaded", async () => {
             item?.id === `${model}:latest`
         );
         if (found) {
-          report(`Kết nối ${host} thành công · Model "${model}" sẵn sàng.`);
+          report(`Kết nối ${host} thành công · Model "${model}" sẵn sàng (đã lưu).`);
           return;
         }
         if (isLocalMode) {
@@ -416,10 +428,10 @@ document.addEventListener("DOMContentLoaded", async () => {
             .slice(0, 4)
             .join(", ");
           const hint = available ? ` Model hiện có: ${available}.` : "";
-          report(`Đã kết nối ${host} nhưng chưa thấy "${model}".${hint}`);
+          report(`Đã kết nối ${host} (đã lưu), nhưng chưa thấy "${model}".${hint}`);
           return;
         }
-        report(`Kết nối ${host} thành công (không thấy "${model}" trong /models, bạn vẫn có thể thử gọi trực tiếp).`);
+        report(`Kết nối ${host} thành công (đã lưu; không thấy "${model}" trong /models nhưng vẫn có thể thử gọi trực tiếp).`);
         return;
       }
 

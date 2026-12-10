@@ -174,7 +174,15 @@ export function parseExtraHeaders(raw: string): Record<string, string> {
 }
 
 export async function getSettings(): Promise<Settings> {
-  const saved = await chrome.storage.local.get({ ...defaults });
+  const saved = await chrome.storage.local.get([
+    "providerMode",
+    "baseUrl",
+    "apiKey",
+    "wireApi",
+    "model",
+    "extraHeaders",
+    "language",
+  ]);
   const baseUrl =
     typeof saved.baseUrl === "string" && saved.baseUrl.trim()
       ? normalizeBaseUrl(saved.baseUrl)
