@@ -1,5 +1,5 @@
 export type WireApi = "responses" | "chat_completions";
-export type ProviderMode = "ollama" | "lmstudio" | "groq" | "openai" | "custom";
+export type ProviderMode = "ollama" | "lmstudio" | "google" | "groq" | "openai" | "custom";
 
 export interface Settings {
   providerMode: ProviderMode;
@@ -35,6 +35,13 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     model: "qwen3.5:9b",
   },
   {
+    id: "google",
+    label: "Google",
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    wireApi: "chat_completions",
+    model: "gemini-4-hydrogen",
+  },
+  {
     id: "groq",
     label: "Groq",
     baseUrl: "https://api.groq.com/openai/v1",
@@ -55,6 +62,13 @@ export const LOCAL_PRESET_MODELS = [
   { id: "qwen3.5:4b", label: "Qwen 3.5 4B — Nhẹ, nhanh cho máy cấu hình vừa" },
   { id: "qwen3-vl:8b", label: "Qwen3-VL 8B — Vision" },
   { id: "qwen3.8:27b", label: "Qwen 3.8 27B — Máy mạnh (≥ 24GB VRAM)" },
+] as const;
+
+export const GOOGLE_PRESET_MODELS = [
+  { id: "gemini-4-hydrogen", label: "Gemini 4 Hydrogen — Khuyên dùng (có gói Free, đọc ảnh & suy luận tốt)" },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite — Siêu nhanh, có gói Free" },
+  { id: "gemini-4-neon", label: "Gemini 4 Neon — Suy luận mạnh & nhanh (Paid)" },
+  { id: "gemini-4-carbon", label: "Gemini 4 Carbon — Suy luận sâu nhất (Paid)" },
 ] as const;
 
 export const GROQ_PRESET_MODELS = [
@@ -91,6 +105,9 @@ export function inferProviderMode(baseUrl: string): ProviderMode {
   }
   if (normalized === "http://127.0.0.1:1234/v1" || normalized === "http://localhost:1234/v1") {
     return "lmstudio";
+  }
+  if (normalized === "https://generativelanguage.googleapis.com/v1beta/openai") {
+    return "google";
   }
   if (normalized === "https://api.groq.com/openai/v1") {
     return "groq";
@@ -158,6 +175,7 @@ export async function getSettings(): Promise<Settings> {
   const providerMode: ProviderMode =
     saved.providerMode === "ollama" ||
     saved.providerMode === "lmstudio" ||
+    saved.providerMode === "google" ||
     saved.providerMode === "groq" ||
     saved.providerMode === "openai" ||
     saved.providerMode === "custom"

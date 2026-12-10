@@ -1,5 +1,6 @@
 import {
   CLOUD_PRESET_MODELS,
+  GOOGLE_PRESET_MODELS,
   GROQ_PRESET_MODELS,
   LOCAL_PRESET_MODELS,
   PROVIDER_PRESETS,
@@ -94,11 +95,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     if (mode === "ollama" || mode === "lmstudio") {
       for (const m of LOCAL_PRESET_MODELS) addOption(m.id, m.label);
+    } else if (mode === "google") {
+      for (const m of GOOGLE_PRESET_MODELS) addOption(m.id, m.label);
     } else if (mode === "groq") {
       for (const m of GROQ_PRESET_MODELS) addOption(m.id, m.label);
     } else if (mode === "openai") {
       for (const m of CLOUD_PRESET_MODELS) addOption(m.id, m.label);
     } else {
+      for (const m of GOOGLE_PRESET_MODELS) addOption(m.id, m.label);
       for (const m of CLOUD_PRESET_MODELS) addOption(m.id, m.label);
       for (const m of GROQ_PRESET_MODELS) addOption(m.id, m.label);
       for (const m of LOCAL_PRESET_MODELS) addOption(m.id, m.label);
@@ -178,6 +182,9 @@ document.addEventListener("DOMContentLoaded", async () => {
       apiKeyHint.textContent = localCustom
         ? "Để trống nếu máy chủ local không yêu cầu xác thực."
         : "Lưu cục bộ trong trình duyệt, chỉ gửi tới Base URL ở trên.";
+    } else if (mode === "google") {
+      apiKeyInput.placeholder = "AIza...";
+      apiKeyHint.textContent = "Tạo miễn phí tại aistudio.google.com/apikey · Chỉ lưu cục bộ trên máy bạn.";
     } else if (mode === "groq") {
       apiKeyInput.placeholder = "gsk_...";
       apiKeyHint.textContent = "Tạo miễn phí tại console.groq.com/keys · Chỉ lưu cục bộ trên máy bạn.";

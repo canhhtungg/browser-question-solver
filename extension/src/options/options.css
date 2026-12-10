@@ -88,7 +88,7 @@ h1 {
 
 .segmented {
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(6, 1fr);
   gap: 2px;
   padding: 3px;
   border-radius: 10px;
@@ -101,9 +101,10 @@ h1 {
   background: transparent;
   color: var(--ink-secondary);
   font-family: inherit;
-  font-size: 13px;
+  font-size: 12.5px;
   font-weight: 550;
-  padding: 7px 6px;
+  padding: 7px 4px;
+  white-space: nowrap;
   cursor: pointer;
   transition: color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
 }
@@ -520,7 +521,7 @@ kbd {
     padding: 20px 12px 32px;
   }
   .segmented {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(3, 1fr);
   }
   .inline-field {
     flex-direction: column;

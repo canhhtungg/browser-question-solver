@@ -32,6 +32,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const modeNames: Record<string, string> = {
     ollama: "Ollama",
     lmstudio: "LM Studio",
+    google: "Google",
     groq: "Groq",
     openai: "OpenAI",
     custom: local ? "Local" : "Custom",

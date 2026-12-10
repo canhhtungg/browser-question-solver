@@ -366,7 +366,7 @@ async function solveViaChatCompletions(
   const payload: Record<string, unknown> = {
     model,
     messages,
-    [options.tokenField]: 4096,
+    [options.tokenField]: 8192,
   };
   if (options.formatMode === "schema") {
     payload.response_format = CHAT_SOLVE_FORMAT;
@@ -469,7 +469,12 @@ async function testConnection(params: {
       if (models.length === 0) {
         return `Kết nối ${safeHost(baseUrl)} thành công · Sẵn sàng.`;
       }
-      const found = models.some((item) => item?.id === model || item?.id === `${model}:latest`);
+      const found = models.some(
+        (item) =>
+          item?.id === model ||
+          item?.id === `models/${model}` ||
+          item?.id === `${model}:latest`
+      );
       if (found) {
         return `Kết nối ${safeHost(baseUrl)} thành công · Model "${model}" sẵn sàng.`;
       }
