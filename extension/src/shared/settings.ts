@@ -1,5 +1,5 @@
 export type WireApi = "responses" | "chat_completions";
-export type ProviderMode = "ollama" | "lmstudio" | "openai" | "custom";
+export type ProviderMode = "ollama" | "lmstudio" | "groq" | "openai" | "custom";
 
 export interface Settings {
   providerMode: ProviderMode;
@@ -35,6 +35,13 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
     model: "qwen3.5:9b",
   },
   {
+    id: "groq",
+    label: "Groq",
+    baseUrl: "https://api.groq.com/openai/v1",
+    wireApi: "chat_completions",
+    model: "qwen/qwen3.8-27b",
+  },
+  {
     id: "openai",
     label: "OpenAI API",
     baseUrl: "https://api.openai.com/v1",
@@ -48,6 +55,10 @@ export const LOCAL_PRESET_MODELS = [
   { id: "qwen3.5:4b", label: "Qwen 3.5 4B — Nhẹ, nhanh cho máy cấu hình vừa" },
   { id: "qwen3-vl:8b", label: "Qwen3-VL 8B — Vision" },
   { id: "qwen3.8:27b", label: "Qwen 3.8 27B — Máy mạnh (≥ 24GB VRAM)" },
+] as const;
+
+export const GROQ_PRESET_MODELS = [
+  { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B — Vision + Thinking (Khuyên dùng)" },
 ] as const;
 
 export const CLOUD_PRESET_MODELS = [
@@ -80,6 +91,9 @@ export function inferProviderMode(baseUrl: string): ProviderMode {
   }
   if (normalized === "http://127.0.0.1:1234/v1" || normalized === "http://localhost:1234/v1") {
     return "lmstudio";
+  }
+  if (normalized === "https://api.groq.com/openai/v1") {
+    return "groq";
   }
   if (normalized === "https://api.openai.com/v1") {
     return "openai";
@@ -144,6 +158,7 @@ export async function getSettings(): Promise<Settings> {
   const providerMode: ProviderMode =
     saved.providerMode === "ollama" ||
     saved.providerMode === "lmstudio" ||
+    saved.providerMode === "groq" ||
     saved.providerMode === "openai" ||
     saved.providerMode === "custom"
       ? saved.providerMode
