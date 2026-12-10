@@ -36,7 +36,7 @@ body {
 }
 
 .page {
-  max-width: 540px;
+  max-width: 590px;
   margin: 0 auto;
 }
 
@@ -101,7 +101,7 @@ h1 {
   background: transparent;
   color: var(--ink-secondary);
   font-family: inherit;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 550;
   padding: 7px 4px;
   white-space: nowrap;

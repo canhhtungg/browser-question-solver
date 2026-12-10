@@ -15,6 +15,24 @@
     "start-selection": {
       "suggested_key": { "default": "Ctrl+Shift+S", "mac": "Command+Shift+S" },
       "description": "Khoanh vùng câu hỏi"
+    },
+    "switch-provider-1": {
+      "suggested_key": { "default": "Ctrl+Shift+1", "mac": "MacCtrl+1" },
+      "description": "Chuyển nhanh sang nguồn #1 (Ollama Local)"
+    },
+    "switch-provider-2": {
+      "suggested_key": { "default": "Ctrl+Shift+2", "mac": "MacCtrl+2" },
+      "description": "Chuyển nhanh sang nguồn #2 (Google Gemini)"
+    },
+    "switch-provider-3": {
+      "suggested_key": { "default": "Ctrl+Shift+3", "mac": "MacCtrl+3" },
+      "description": "Chuyển nhanh sang nguồn #3 (Groq)"
+    },
+    "switch-provider-4": {
+      "description": "Chuyển nhanh sang nguồn #4 (OpenAI)"
+    },
+    "switch-provider-5": {
+      "description": "Chuyển nhanh sang nguồn #5 (LM Studio)"
     }
   },
   "options_ui": { "page": "options.html", "open_in_tab": true },

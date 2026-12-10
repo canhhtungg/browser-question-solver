@@ -13,11 +13,17 @@ interface Result {
 }
 
 let host: HTMLDivElement | null = null;
+let toastHost: HTMLDivElement | null = null;
+let toastTimer: ReturnType<typeof setTimeout> | null = null;
 
 chrome.runtime.onMessage.addListener((message, _sender, respond) => {
   if (message.type === "PING") respond({ ok: true });
   if (message.type === "SELECT") {
     startSelection();
+    respond({ ok: true });
+  }
+  if (message.type === "TOAST") {
+    showToast(String(message.title || ""), String(message.subtitle || ""), Boolean(message.warn));
     respond({ ok: true });
   }
 });
@@ -213,6 +219,29 @@ function showError(rect: Rect, message: string): void {
   };
 }
 
+function showToast(title: string, subtitle: string, warn = false): void {
+  if (toastTimer) clearTimeout(toastTimer);
+  toastHost?.remove();
+  toastHost = document.createElement("div");
+  toastHost.id = "bqs-toast";
+  Object.assign(toastHost.style, {
+    position: "fixed",
+    top: "16px",
+    right: "16px",
+    zIndex: "2147483647",
+    pointerEvents: "none",
+  });
+  const root = toastHost.attachShadow({ mode: "open" });
+  root.innerHTML = `<style>${styles}</style><div class="toast${warn ? " warn" : ""}"><span class="toast-dot"></span><strong class="toast-title"></strong><span class="toast-sub"></span></div>`;
+  root.querySelector(".toast-title")!.textContent = title;
+  root.querySelector(".toast-sub")!.textContent = subtitle;
+  document.documentElement.append(toastHost);
+  toastTimer = setTimeout(() => {
+    toastHost?.remove();
+    toastHost = null;
+  }, 2000);
+}
+
 const styles = `
 *{box-sizing:border-box}
 .shade{position:fixed;inset:0;background:rgba(0,0,0,.18);cursor:crosshair;user-select:none;z-index:2147483647;font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif}
@@ -233,4 +262,9 @@ const styles = `
 .icon-btn.copied{color:#0071e3;font-size:13px;font-weight:700}
 .loading{padding:9px 13px;display:flex;align-items:center;gap:8px;white-space:nowrap;color:#3a3a3c;font-weight:500}
 .loading i{width:13px;height:13px;border:2px solid #e5e5ea;border-top-color:#0071e3;border-radius:50%;animation:spin .75s linear infinite}
+.toast{display:inline-flex;align-items:center;gap:7px;padding:8px 13px;border-radius:999px;background:#fff;color:#1d1d1f;border:1px solid rgba(0,0,0,.1);box-shadow:0 4px 18px rgba(0,0,0,.14);font:12.5px/1.2 -apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",system-ui,sans-serif;animation:pop .14s cubic-bezier(.16,1,.3,1)}
+.toast-dot{width:7px;height:7px;border-radius:50%;background:#0071e3;flex:none}
+.toast.warn .toast-dot{background:#d93025}
+.toast-title{font-weight:650;color:#1d1d1f}
+.toast-sub{color:#6e6e73;max-width:240px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 @keyframes spin{to{transform:rotate(360deg)}}`;

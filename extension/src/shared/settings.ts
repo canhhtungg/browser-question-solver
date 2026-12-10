@@ -1,28 +1,65 @@
 export type WireApi = "responses" | "chat_completions";
 export type ProviderMode = "ollama" | "lmstudio" | "google" | "groq" | "openai" | "custom";
 
-export interface Settings {
-  providerMode: ProviderMode;
+export interface ProviderProfile {
   baseUrl: string;
   apiKey: string;
   wireApi: WireApi;
   model: string;
   extraHeaders: string;
+}
+
+export interface Settings extends ProviderProfile {
+  providerMode: ProviderMode;
   language: string;
+  profiles: Record<ProviderMode, ProviderProfile>;
 }
 
 export interface ProviderPreset {
   id: Exclude<ProviderMode, "custom">;
   label: string;
+  shortLabel: string;
   baseUrl: string;
   wireApi: WireApi;
   model: string;
 }
 
+export const PROVIDER_ORDER: readonly ProviderMode[] = [
+  "ollama",
+  "google",
+  "groq",
+  "openai",
+  "lmstudio",
+  "custom",
+] as const;
+
+export const SHORTCUT_SLOTS: readonly {
+  slot: number;
+  command: string;
+  mode: ProviderMode;
+  label: string;
+}[] = [
+  { slot: 1, command: "switch-provider-1", mode: "ollama", label: "Ollama" },
+  { slot: 2, command: "switch-provider-2", mode: "google", label: "Google" },
+  { slot: 3, command: "switch-provider-3", mode: "groq", label: "Groq" },
+  { slot: 4, command: "switch-provider-4", mode: "openai", label: "OpenAI" },
+  { slot: 5, command: "switch-provider-5", mode: "lmstudio", label: "LM Studio" },
+] as const;
+
+export const PROVIDER_LABELS: Record<ProviderMode, string> = {
+  ollama: "Ollama",
+  google: "Google",
+  groq: "Groq",
+  openai: "OpenAI",
+  lmstudio: "LM Studio",
+  custom: "Tùy chỉnh",
+};
+
 export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   {
     id: "ollama",
     label: "Ollama Local",
+    shortLabel: "Ollama",
     baseUrl: "http://127.0.0.1:11434/v1",
     wireApi: "chat_completions",
     model: "qwen3.5:9b",
@@ -30,6 +67,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   {
     id: "lmstudio",
     label: "LM Studio",
+    shortLabel: "LM Studio",
     baseUrl: "http://127.0.0.1:1234/v1",
     wireApi: "chat_completions",
     model: "qwen3.5:9b",
@@ -37,6 +75,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   {
     id: "google",
     label: "Google",
+    shortLabel: "Google",
     baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
     wireApi: "chat_completions",
     model: "gemini-4-hydrogen",
@@ -44,6 +83,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   {
     id: "groq",
     label: "Groq",
+    shortLabel: "Groq",
     baseUrl: "https://api.groq.com/openai/v1",
     wireApi: "chat_completions",
     model: "qwen/qwen3.8-27b",
@@ -51,6 +91,7 @@ export const PROVIDER_PRESETS: readonly ProviderPreset[] = [
   {
     id: "openai",
     label: "OpenAI API",
+    shortLabel: "OpenAI",
     baseUrl: "https://api.openai.com/v1",
     wireApi: "responses",
     model: "gpt-6.2-sol",
@@ -82,7 +123,67 @@ export const CLOUD_PRESET_MODELS = [
   { id: "gpt-6-astra", label: "GPT-6 Astra" },
 ] as const;
 
-export const defaults: Settings = {
+export function getPresetModelsForMode(mode: ProviderMode): readonly { id: string; label: string }[] {
+  if (mode === "ollama" || mode === "lmstudio") return LOCAL_PRESET_MODELS;
+  if (mode === "google") return GOOGLE_PRESET_MODELS;
+  if (mode === "groq") return GROQ_PRESET_MODELS;
+  if (mode === "openai") return CLOUD_PRESET_MODELS;
+  return [
+    ...GOOGLE_PRESET_MODELS,
+    ...CLOUD_PRESET_MODELS,
+    ...GROQ_PRESET_MODELS,
+    ...LOCAL_PRESET_MODELS,
+  ];
+}
+
+export function createDefaultProfiles(): Record<ProviderMode, ProviderProfile> {
+  return {
+    ollama: {
+      baseUrl: "http://127.0.0.1:11434/v1",
+      apiKey: "",
+      wireApi: "chat_completions",
+      model: "qwen3.5:9b",
+      extraHeaders: "",
+    },
+    lmstudio: {
+      baseUrl: "http://127.0.0.1:1234/v1",
+      apiKey: "",
+      wireApi: "chat_completions",
+      model: "qwen3.5:9b",
+      extraHeaders: "",
+    },
+    google: {
+      baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+      apiKey: "",
+      wireApi: "chat_completions",
+      model: "gemini-4-hydrogen",
+      extraHeaders: "",
+    },
+    groq: {
+      baseUrl: "https://api.groq.com/openai/v1",
+      apiKey: "",
+      wireApi: "chat_completions",
+      model: "qwen/qwen3.8-27b",
+      extraHeaders: "",
+    },
+    openai: {
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "",
+      wireApi: "responses",
+      model: "gpt-6.2-sol",
+      extraHeaders: "",
+    },
+    custom: {
+      baseUrl: "https://api.openai.com/v1",
+      apiKey: "",
+      wireApi: "chat_completions",
+      model: "gpt-6.2-sol",
+      extraHeaders: "",
+    },
+  };
+}
+
+export const defaults: Omit<Settings, "profiles"> = {
   providerMode: "ollama",
   baseUrl: "http://127.0.0.1:11434/v1",
   apiKey: "",
@@ -91,6 +192,17 @@ export const defaults: Settings = {
   extraHeaders: "",
   language: "vi",
 };
+
+export function isProviderMode(value: unknown): value is ProviderMode {
+  return (
+    value === "ollama" ||
+    value === "lmstudio" ||
+    value === "google" ||
+    value === "groq" ||
+    value === "openai" ||
+    value === "custom"
+  );
+}
 
 export function normalizeBaseUrl(raw: string): string {
   const trimmed = raw.trim().replace(/\/+$/, "");
@@ -141,6 +253,12 @@ export function validBaseUrl(raw: string): boolean {
   }
 }
 
+export function isProfileConfigured(mode: ProviderMode, profile: Pick<ProviderProfile, "baseUrl" | "apiKey">): boolean {
+  if (!validBaseUrl(profile.baseUrl)) return false;
+  if (mode === "ollama" || mode === "lmstudio") return true;
+  return isLocalBaseUrl(profile.baseUrl) || Boolean(profile.apiKey.trim());
+}
+
 export function isConfigured(
   settings: Pick<Settings, "baseUrl" | "apiKey"> & { providerMode?: ProviderMode }
 ): boolean {
@@ -173,6 +291,25 @@ export function parseExtraHeaders(raw: string): Record<string, string> {
   return result;
 }
 
+function sanitizeProfile(raw: unknown, fallback: ProviderProfile): ProviderProfile {
+  if (!raw || typeof raw !== "object") return { ...fallback };
+  const obj = raw as Record<string, unknown>;
+  return {
+    baseUrl:
+      typeof obj.baseUrl === "string" && obj.baseUrl.trim()
+        ? normalizeBaseUrl(obj.baseUrl)
+        : fallback.baseUrl,
+    apiKey: typeof obj.apiKey === "string" ? obj.apiKey.trim() : fallback.apiKey,
+    wireApi:
+      obj.wireApi === "responses" || obj.wireApi === "chat_completions"
+        ? obj.wireApi
+        : fallback.wireApi,
+    model: typeof obj.model === "string" && obj.model.trim() ? obj.model.trim() : fallback.model,
+    extraHeaders:
+      typeof obj.extraHeaders === "string" ? obj.extraHeaders.trim() : fallback.extraHeaders,
+  };
+}
+
 export async function getSettings(): Promise<Settings> {
   const saved = await chrome.storage.local.get([
     "providerMode",
@@ -182,68 +319,151 @@ export async function getSettings(): Promise<Settings> {
     "model",
     "extraHeaders",
     "language",
+    "profiles",
   ]);
-  const baseUrl =
+
+  const defaultProfiles = createDefaultProfiles();
+  const savedProfiles =
+    saved.profiles && typeof saved.profiles === "object"
+      ? (saved.profiles as Record<string, unknown>)
+      : null;
+
+  const profiles: Record<ProviderMode, ProviderProfile> = {
+    ollama: sanitizeProfile(savedProfiles?.ollama, defaultProfiles.ollama),
+    lmstudio: sanitizeProfile(savedProfiles?.lmstudio, defaultProfiles.lmstudio),
+    google: sanitizeProfile(savedProfiles?.google, defaultProfiles.google),
+    groq: sanitizeProfile(savedProfiles?.groq, defaultProfiles.groq),
+    openai: sanitizeProfile(savedProfiles?.openai, defaultProfiles.openai),
+    custom: sanitizeProfile(savedProfiles?.custom, defaultProfiles.custom),
+  };
+
+  const legacyBaseUrl =
     typeof saved.baseUrl === "string" && saved.baseUrl.trim()
       ? normalizeBaseUrl(saved.baseUrl)
       : defaults.baseUrl;
-  const providerMode: ProviderMode =
-    saved.providerMode === "ollama" ||
-    saved.providerMode === "lmstudio" ||
-    saved.providerMode === "google" ||
-    saved.providerMode === "groq" ||
-    saved.providerMode === "openai" ||
-    saved.providerMode === "custom"
-      ? saved.providerMode
-      : inferProviderMode(baseUrl);
-  const apiKey = typeof saved.apiKey === "string" ? saved.apiKey.trim() : "";
-  const wireApi: WireApi = saved.wireApi === "responses" ? "responses" : "chat_completions";
-  const model =
-    typeof saved.model === "string" && saved.model.trim() ? saved.model.trim() : defaults.model;
-  const extraHeaders = typeof saved.extraHeaders === "string" ? saved.extraHeaders.trim() : "";
+
+  const providerMode: ProviderMode = isProviderMode(saved.providerMode)
+    ? saved.providerMode
+    : inferProviderMode(legacyBaseUrl);
+
+  // Migrate legacy flat fields into the active profile if profiles weren't saved yet.
+  if (!savedProfiles) {
+    profiles[providerMode] = sanitizeProfile(
+      {
+        baseUrl: saved.baseUrl,
+        apiKey: saved.apiKey,
+        wireApi: saved.wireApi,
+        model: saved.model,
+        extraHeaders: saved.extraHeaders,
+      },
+      profiles[providerMode]
+    );
+  }
+
+  const active = profiles[providerMode];
   const language =
     typeof saved.language === "string" && saved.language.trim()
       ? saved.language.trim()
       : defaults.language;
-  return { providerMode, baseUrl, apiKey, wireApi, model, extraHeaders, language };
+
+  return {
+    providerMode,
+    ...active,
+    language,
+    profiles,
+  };
 }
 
-export async function saveSettings(partial: Partial<Settings>): Promise<Settings> {
+export async function saveSettings(
+  partial: Partial<Omit<Settings, "profiles">> & {
+    profiles?: Partial<Record<ProviderMode, Partial<ProviderProfile>>>;
+  }
+): Promise<Settings> {
   const current = await getSettings();
-  const baseUrl =
-    partial.baseUrl !== undefined ? normalizeBaseUrl(partial.baseUrl) : current.baseUrl;
-  const providerMode: ProviderMode =
-    partial.providerMode ?? (partial.baseUrl !== undefined ? inferProviderMode(baseUrl) : current.providerMode);
-  const next: Settings = {
-    providerMode,
-    baseUrl,
-    apiKey: partial.apiKey !== undefined ? partial.apiKey.trim() : current.apiKey,
-    wireApi:
-      partial.wireApi === "chat_completions" || partial.wireApi === "responses"
-        ? partial.wireApi
-        : current.wireApi,
-    model:
-      partial.model !== undefined && partial.model.trim() ? partial.model.trim() : current.model,
-    extraHeaders:
-      partial.extraHeaders !== undefined ? partial.extraHeaders.trim() : current.extraHeaders,
-    language:
-      partial.language !== undefined && partial.language.trim()
-        ? partial.language.trim()
-        : current.language,
+  const profiles: Record<ProviderMode, ProviderProfile> = {
+    ollama: { ...current.profiles.ollama },
+    lmstudio: { ...current.profiles.lmstudio },
+    google: { ...current.profiles.google },
+    groq: { ...current.profiles.groq },
+    openai: { ...current.profiles.openai },
+    custom: { ...current.profiles.custom },
   };
+
+  if (partial.profiles) {
+    for (const mode of PROVIDER_ORDER) {
+      const override = partial.profiles[mode];
+      if (override) {
+        profiles[mode] = sanitizeProfile({ ...profiles[mode], ...override }, profiles[mode]);
+      }
+    }
+  }
+
+  const targetMode: ProviderMode = isProviderMode(partial.providerMode)
+    ? partial.providerMode
+    : partial.baseUrl !== undefined
+      ? inferProviderMode(partial.baseUrl)
+      : current.providerMode;
+
+  const hasDirectProfileFields =
+    partial.baseUrl !== undefined ||
+    partial.apiKey !== undefined ||
+    partial.wireApi !== undefined ||
+    partial.model !== undefined ||
+    partial.extraHeaders !== undefined;
+
+  if (hasDirectProfileFields) {
+    const base = profiles[targetMode];
+    profiles[targetMode] = {
+      baseUrl: partial.baseUrl !== undefined ? normalizeBaseUrl(partial.baseUrl) : base.baseUrl,
+      apiKey: partial.apiKey !== undefined ? partial.apiKey.trim() : base.apiKey,
+      wireApi:
+        partial.wireApi === "chat_completions" || partial.wireApi === "responses"
+          ? partial.wireApi
+          : base.wireApi,
+      model: partial.model !== undefined && partial.model.trim() ? partial.model.trim() : base.model,
+      extraHeaders:
+        partial.extraHeaders !== undefined ? partial.extraHeaders.trim() : base.extraHeaders,
+    };
+  }
+
+  const active = profiles[targetMode];
+  const language =
+    partial.language !== undefined && partial.language.trim()
+      ? partial.language.trim()
+      : current.language;
+
+  const next: Settings = {
+    providerMode: targetMode,
+    ...active,
+    language,
+    profiles,
+  };
+
   await chrome.storage.local.set(next);
   return next;
 }
 
-export async function getActiveShortcut(): Promise<string> {
-  if (!chrome.commands?.getAll) return "";
+export async function switchProviderMode(mode: ProviderMode): Promise<Settings> {
+  return await saveSettings({ providerMode: mode });
+}
+
+export async function getAllCommandShortcuts(): Promise<Record<string, string>> {
+  if (!chrome.commands?.getAll) return {};
   try {
     const commands = await chrome.commands.getAll();
-    const cmd = commands.find((item) => item.name === "start-selection");
-    return cmd?.shortcut?.trim() || "";
+    const map: Record<string, string> = {};
+    for (const item of commands) {
+      if (item.name) map[item.name] = item.shortcut?.trim() || "";
+    }
+    return map;
   } catch {
-    return "";
+    return {};
   }
+}
+
+export async function getActiveShortcut(commandName = "start-selection"): Promise<string> {
+  const map = await getAllCommandShortcuts();
+  return map[commandName] || "";
 }
 
 export function parseShortcutTokens(shortcut: string): string[] {
@@ -255,7 +475,6 @@ export function parseShortcutTokens(shortcut: string): string[] {
       .map((part) => part.trim())
       .filter(Boolean);
   }
-  // macOS chrome.commands often returns compact symbols like "⌘⇧S" or "⌃⇧S"
   const symbols = new Set(["⌘", "⇧", "⌥", "⌃"]);
   const tokens: string[] = [];
   let rest = "";

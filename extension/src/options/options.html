@@ -29,11 +29,11 @@
     <main class="sheet">
       <div class="segment-wrap">
         <div class="segmented" role="tablist" aria-label="Nguồn AI">
-          <button type="button" class="seg-item" data-mode="ollama" role="tab" aria-selected="false">Ollama</button>
-          <button type="button" class="seg-item" data-mode="lmstudio" role="tab" aria-selected="false">LM Studio</button>
-          <button type="button" class="seg-item" data-mode="google" role="tab" aria-selected="false">Google</button>
-          <button type="button" class="seg-item" data-mode="groq" role="tab" aria-selected="false">Groq</button>
-          <button type="button" class="seg-item" data-mode="openai" role="tab" aria-selected="false">OpenAI</button>
+          <button type="button" class="seg-item" data-mode="ollama" role="tab" aria-selected="false">1 · Ollama</button>
+          <button type="button" class="seg-item" data-mode="google" role="tab" aria-selected="false">2 · Google</button>
+          <button type="button" class="seg-item" data-mode="groq" role="tab" aria-selected="false">3 · Groq</button>
+          <button type="button" class="seg-item" data-mode="openai" role="tab" aria-selected="false">4 · OpenAI</button>
+          <button type="button" class="seg-item" data-mode="lmstudio" role="tab" aria-selected="false">5 · LM Studio</button>
           <button type="button" class="seg-item" data-mode="custom" role="tab" aria-selected="false">Tùy chỉnh</button>
         </div>
       </div>
@@ -99,7 +99,10 @@
           </div>
 
           <div class="field inline-field shortcut-row">
-            <span class="field-label">Phím tắt kích hoạt</span>
+            <div>
+              <span class="field-label">Phím tắt kích hoạt</span>
+              <p class="hint" id="quickSwitchNote">Đổi nhanh nguồn AI: <code>Ctrl+Shift+1/2/3</code> (tùy chỉnh tại Đổi phím tắt)</p>
+            </div>
             <div class="shortcut-controls">
               <span id="shortcutDisplay" class="kbd-list"><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>S</kbd></span>
               <button type="button" id="changeShortcut" class="btn-subtle">Đổi phím tắt</button>

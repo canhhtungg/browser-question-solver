@@ -1,11 +1,15 @@
 import {
+  PROVIDER_LABELS,
+  SHORTCUT_SLOTS,
   defaults,
   getSettings,
   isConfigured,
   isLocalBaseUrl,
   normalizeBaseUrl,
   parseExtraHeaders,
+  switchProviderMode,
   validBaseUrl,
+  type ProviderMode,
   type WireApi,
 } from "../shared/settings";
 
@@ -95,9 +99,16 @@ const RESPONSES_SOLVE_FORMAT = {
   },
 } as const;
 
+let badgeTimer: ReturnType<typeof setTimeout> | null = null;
+
 chrome.commands.onCommand.addListener((command) => {
   if (command === "start-selection") {
     void handleShortcutSelection();
+    return;
+  }
+  const slot = SHORTCUT_SLOTS.find((item) => item.command === command);
+  if (slot) {
+    void handleQuickSwitch(slot.mode, slot.slot);
   }
 });
 
@@ -162,6 +173,50 @@ async function handleShortcutSelection(): Promise<void> {
     await startSelection();
   } catch {
     // Shortcut cannot display inline UI on restricted browser pages (e.g. chrome://).
+  }
+}
+
+async function handleQuickSwitch(mode: ProviderMode, slot: number): Promise<void> {
+  const next = await switchProviderMode(mode);
+  const ready = isConfigured(next);
+  const label = PROVIDER_LABELS[mode];
+
+  if (chrome.action?.setBadgeText) {
+    try {
+      await chrome.action.setBadgeBackgroundColor({ color: ready ? "#0071e3" : "#d93025" });
+      await chrome.action.setBadgeText({ text: String(slot) });
+      if (badgeTimer) clearTimeout(badgeTimer);
+      badgeTimer = setTimeout(() => {
+        void chrome.action.setBadgeText({ text: "" });
+      }, 2200);
+    } catch {
+      // Ignore badge failures in restricted contexts
+    }
+  }
+
+  try {
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (
+      !tab?.id ||
+      !tab.url ||
+      /^(chrome|edge|about|chrome-extension|edge-extension|view-source):/i.test(tab.url) ||
+      /^https:\/\/(chromewebstore\.google\.com|chrome\.google\.com\/webstore)/i.test(tab.url)
+    ) {
+      return;
+    }
+    try {
+      await chrome.tabs.sendMessage(tab.id, { type: "PING" });
+    } catch {
+      await chrome.scripting.executeScript({ target: { tabId: tab.id }, files: ["content.js"] });
+    }
+    await chrome.tabs.sendMessage(tab.id, {
+      type: "TOAST",
+      title: `#${slot} ${label}`,
+      subtitle: ready ? next.model : "Chưa nhập API key — mở Cài đặt để thêm",
+      warn: !ready,
+    });
+  } catch {
+    // Ignore toast injection failures on protected tabs
   }
 }
 

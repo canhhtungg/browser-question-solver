@@ -1,11 +1,8 @@
 import {
-  CLOUD_PRESET_MODELS,
-  GOOGLE_PRESET_MODELS,
-  GROQ_PRESET_MODELS,
-  LOCAL_PRESET_MODELS,
-  PROVIDER_PRESETS,
+  PROVIDER_LABELS,
   defaults,
   getActiveShortcut,
+  getPresetModelsForMode,
   getSettings,
   isLocalBaseUrl,
   normalizeBaseUrl,
@@ -15,6 +12,7 @@ import {
   saveSettings,
   validBaseUrl,
   type ProviderMode,
+  type ProviderProfile,
   type WireApi,
 } from "../shared/settings";
 
@@ -56,8 +54,10 @@ document.addEventListener("DOMContentLoaded", async () => {
   const testButton = document.querySelector<HTMLButtonElement>("#test")!;
   const message = document.querySelector<HTMLDivElement>("#message")!;
 
-  let activeMode: ProviderMode = "ollama";
-  let activeLang = "vi";
+  const initial = await getSettings();
+  let profiles: Record<ProviderMode, ProviderProfile> = initial.profiles;
+  let activeMode: ProviderMode = initial.providerMode;
+  let activeLang = initial.language === "en" ? "en" : "vi";
 
   const report = (text: string, error = false) => {
     message.hidden = false;
@@ -93,25 +93,15 @@ document.addEventListener("DOMContentLoaded", async () => {
       modelSelect.append(opt);
     };
 
-    if (mode === "ollama" || mode === "lmstudio") {
-      for (const m of LOCAL_PRESET_MODELS) addOption(m.id, m.label);
-    } else if (mode === "google") {
-      for (const m of GOOGLE_PRESET_MODELS) addOption(m.id, m.label);
-    } else if (mode === "groq") {
-      for (const m of GROQ_PRESET_MODELS) addOption(m.id, m.label);
-    } else if (mode === "openai") {
-      for (const m of CLOUD_PRESET_MODELS) addOption(m.id, m.label);
-    } else {
-      for (const m of GOOGLE_PRESET_MODELS) addOption(m.id, m.label);
-      for (const m of CLOUD_PRESET_MODELS) addOption(m.id, m.label);
-      for (const m of GROQ_PRESET_MODELS) addOption(m.id, m.label);
-      for (const m of LOCAL_PRESET_MODELS) addOption(m.id, m.label);
+    for (const m of getPresetModelsForMode(mode)) {
+      addOption(m.id, m.label);
     }
     addOption(CUSTOM_VALUE, "Model khác (tự nhập)…");
 
     const hasPreset = Array.from(modelSelect.options).some((opt) => opt.value === selectedModel);
     if (hasPreset) {
       modelSelect.value = selectedModel;
+      customModelInput.value = "";
     } else {
       modelSelect.value = CUSTOM_VALUE;
       customModelInput.value = selectedModel;
@@ -133,8 +123,19 @@ document.addEventListener("DOMContentLoaded", async () => {
     return modelSelect.value === CUSTOM_VALUE ? customModelInput.value.trim() : modelSelect.value;
   };
 
-  const applyModeUI = (mode: ProviderMode, options: { resetToPreset?: boolean; currentModel?: string } = {}) => {
+  const stashCurrentFormToDraft = () => {
+    profiles[activeMode] = {
+      baseUrl: getCurrentBaseUrl(),
+      apiKey: activeMode === "ollama" || activeMode === "lmstudio" ? "" : apiKeyInput.value.trim(),
+      wireApi: getCurrentWireApi(),
+      model: resolveModel() || profiles[activeMode].model,
+      extraHeaders: extraHeadersInput.value.trim(),
+    };
+  };
+
+  const applyModeUI = (mode: ProviderMode) => {
     activeMode = mode;
+    const profile = profiles[mode];
 
     for (const btn of modeButtons) {
       const selected = btn.dataset.mode === mode;
@@ -142,25 +143,21 @@ document.addEventListener("DOMContentLoaded", async () => {
       btn.setAttribute("aria-selected", String(selected));
     }
 
-    const preset = PROVIDER_PRESETS.find((p) => p.id === mode);
-    if (options.resetToPreset && preset) {
-      advBaseUrlInput.value = preset.baseUrl;
-      baseUrlInput.value = preset.baseUrl;
-      advWireApiSelect.value = preset.wireApi;
-      wireApiSelect.value = preset.wireApi;
-      extraHeadersInput.value = "";
-      advancedBox.open = false;
-    }
+    baseUrlInput.value = profile.baseUrl;
+    advBaseUrlInput.value = profile.baseUrl;
+    apiKeyInput.value = profile.apiKey;
+    wireApiSelect.value = profile.wireApi;
+    advWireApiSelect.value = profile.wireApi;
+    extraHeadersInput.value = profile.extraHeaders;
+    advancedBox.open = Boolean(profile.extraHeaders);
 
     const isLocalMode = mode === "ollama" || mode === "lmstudio";
     const isCustomMode = mode === "custom";
 
-    // Only show what's relevant for each provider mode!
     baseUrlField.hidden = !isCustomMode;
     wireApiField.hidden = !isCustomMode;
     apiKeyField.hidden = isLocalMode;
 
-    // Advanced drawer exposes hidden technical fields for preset modes, and only extraHeaders for custom mode.
     advBaseUrlWrap.hidden = isCustomMode;
     advWireApiWrap.hidden = isCustomMode;
 
@@ -179,44 +176,28 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     if (isCustomMode) {
-      const localCustom = isLocalBaseUrl(baseUrlInput.value);
+      const localCustom = isLocalBaseUrl(profile.baseUrl);
       apiKeyInput.placeholder = localCustom ? "Không bắt buộc với localhost" : "sk-...";
       apiKeyHint.textContent = localCustom
         ? "Để trống nếu máy chủ local không yêu cầu xác thực."
         : "Lưu cục bộ trong trình duyệt, chỉ gửi tới Base URL ở trên.";
     } else if (mode === "google") {
       apiKeyInput.placeholder = "AIza...";
-      apiKeyHint.textContent = "Tạo miễn phí tại aistudio.google.com/apikey · Chỉ lưu cục bộ trên máy bạn.";
+      apiKeyHint.textContent = "Tạo miễn phí tại aistudio.google.com/apikey · Lưu riêng theo từng nguồn.";
     } else if (mode === "groq") {
       apiKeyInput.placeholder = "gsk_...";
-      apiKeyHint.textContent = "Tạo miễn phí tại console.groq.com/keys · Chỉ lưu cục bộ trên máy bạn.";
+      apiKeyHint.textContent = "Tạo miễn phí tại console.groq.com/keys · Lưu riêng theo từng nguồn.";
     } else {
       apiKeyInput.placeholder = "sk-...";
-      apiKeyHint.textContent = "Tạo tại platform.openai.com/api-keys · Chỉ lưu cục bộ trên máy bạn.";
+      apiKeyHint.textContent = "Tạo tại platform.openai.com/api-keys · Lưu riêng theo từng nguồn.";
     }
 
-    const nextModel = options.resetToPreset && preset
-      ? preset.model
-      : options.currentModel ?? resolveModel();
-    populateModelOptions(mode, nextModel);
+    populateModelOptions(mode, profile.model);
     syncClearButton();
   };
 
-  // Load initial settings
-  const saved = await getSettings();
-  baseUrlInput.value = saved.baseUrl;
-  advBaseUrlInput.value = saved.baseUrl;
-  apiKeyInput.value = saved.apiKey;
-  wireApiSelect.value = saved.wireApi;
-  advWireApiSelect.value = saved.wireApi;
-  extraHeadersInput.value = saved.extraHeaders;
-  activeLang = saved.language === "en" ? "en" : "vi";
-  if (saved.extraHeaders) {
-    advancedBox.open = true;
-  }
-
   const refreshShortcut = async () => {
-    const shortcut = await getActiveShortcut();
+    const shortcut = await getActiveShortcut("start-selection");
     const tokens = parseShortcutTokens(shortcut);
     shortcutDisplay.innerHTML = "";
     if (tokens.length === 0) {
@@ -234,7 +215,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   };
 
   syncLangButtons();
-  applyModeUI(saved.providerMode, { currentModel: saved.model });
+  applyModeUI(activeMode);
   await refreshShortcut();
 
   window.addEventListener("focus", () => void refreshShortcut());
@@ -246,12 +227,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     void openShortcutsPage();
   };
 
-  // Events
   for (const btn of modeButtons) {
     btn.onclick = () => {
       const nextMode = btn.dataset.mode as ProviderMode;
       if (nextMode === activeMode) return;
-      applyModeUI(nextMode, { resetToPreset: nextMode !== "custom" });
+      stashCurrentFormToDraft();
+      applyModeUI(nextMode);
       message.hidden = true;
     };
   }
@@ -291,9 +272,14 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   clearKeyButton.onclick = async () => {
     apiKeyInput.value = "";
+    profiles[activeMode].apiKey = "";
     syncClearButton();
-    await saveSettings({ apiKey: "" });
-    report("Đã xóa API key khỏi trình duyệt.");
+    const updated = await saveSettings({
+      providerMode: activeMode,
+      apiKey: "",
+    });
+    profiles = updated.profiles;
+    report(`Đã xóa API key của ${PROVIDER_LABELS[activeMode]}.`);
   };
 
   document.querySelector("#settingsForm")!.addEventListener("submit", async (event) => {
@@ -326,7 +312,7 @@ document.addEventListener("DOMContentLoaded", async () => {
 
     baseUrlInput.value = baseUrl;
     advBaseUrlInput.value = baseUrl;
-    await saveSettings({
+    const updated = await saveSettings({
       providerMode: activeMode,
       baseUrl,
       apiKey,
@@ -335,7 +321,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       extraHeaders,
       language: activeLang,
     });
-    report("Đã lưu cài đặt.");
+    profiles = updated.profiles;
+    report(`Đã lưu ${PROVIDER_LABELS[activeMode]} (${model}) và đặt làm nguồn đang dùng.`);
   });
 
   testButton.onclick = async () => {
@@ -396,7 +383,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       if (response.ok) {
         baseUrlInput.value = baseUrl;
         advBaseUrlInput.value = baseUrl;
-        await saveSettings({
+        const updated = await saveSettings({
           providerMode: activeMode,
           baseUrl,
           apiKey,
@@ -405,10 +392,11 @@ document.addEventListener("DOMContentLoaded", async () => {
           extraHeaders: extraHeadersRaw,
           language: activeLang,
         });
+        profiles = updated.profiles;
 
         const models = Array.isArray(body.data) ? body.data : [];
         if (models.length === 0) {
-          report(`Kết nối ${host} thành công · Đã lưu cài đặt.`);
+          report(`Kết nối ${host} thành công · Đã lưu ${PROVIDER_LABELS[activeMode]}.`);
           return;
         }
         const found = models.some(
