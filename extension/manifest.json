@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "description": "Khoanh vùng câu hỏi trên trang web và nhận lời giải trực tiếp bằng OpenAI (ChatGPT) API key.",
   "permissions": ["activeTab", "scripting", "storage"],
-  "host_permissions": ["https://api.openai.com/*"],
+  "host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
   "background": { "service_worker": "service-worker.js" },
   "action": {
     "default_title": "Browser Question Solver",

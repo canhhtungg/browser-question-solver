@@ -4,11 +4,11 @@ Tiện ích Chrome/Edge Manifest V3 cho phép khoanh vùng câu hỏi trên tran
 
 ## Tính năng
 
-- Chạy độc lập 100% trên trình duyệt bằng **OpenAI API key** (`sk-...`), không cần cài Python hay Docker.
+- Chạy độc lập 100% trên trình duyệt bằng **OpenAI API key** (`sk-...`) hoặc các gateway/proxy tương thích OpenAI (tùy chỉnh **Base URL**, **Responses API / Chat Completions**, và **HTTP Headers bổ sung**).
 - Kích hoạt nhanh bằng **Ctrl+Shift+S** (macOS: **Command+Shift+S**) hoặc nút trong popup.
 - Kéo chuột khoanh vùng câu hỏi; ảnh được chụp sạch (không dính lớp phủ) và crop đúng tỉ lệ màn hình/zoom.
 - Panel kết quả gọn 1 dòng (Shadow DOM), di chuột vào đáp án để xem giải thích chi tiết.
-- Hỗ trợ chọn model OpenAI mới (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-astra`, hoặc tự nhập tên model) và kiểm tra API key ngay trong trang Cài đặt.
+- Hỗ trợ chọn model OpenAI mới (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-astra`, hoặc tự nhập tên model) và kiểm tra kết nối ngay trong trang Cài đặt.
 
 ## Cấu trúc
 
@@ -41,12 +41,14 @@ npm run build
 
 Nếu phím tắt bị trình duyệt/hệ điều hành chiếm, chỉnh tại `chrome://extensions/shortcuts` hoặc `edge://extensions/shortcuts`.
 
-## 2. Cấu hình OpenAI (ChatGPT) API key
+## 2. Cấu hình API key
 
-1. Lấy API key tại <https://platform.openai.com/api-keys> (lưu ý tài khoản OpenAI API cần có credit/billing).
-2. Mở popup tiện ích → chọn **Nhập OpenAI API key** (hoặc **Cài đặt API key**).
-3. Dán API key (`sk-...`), chọn model (mặc định `gpt-6.2-sol`) và ngôn ngữ trả lời.
-4. Nhấn **Kiểm tra API key** (không tốn token) rồi nhấn **Lưu cài đặt**.
+1. Mở popup tiện ích → chọn **Nhập API key** (hoặc **Cài đặt API key**).
+2. Nhập **Base URL**:
+   - OpenAI chính chủ: giữ mặc định `https://api.openai.com/v1`.
+   - Nhà cung cấp tương thích OpenAI (proxy/gateway): nhập đúng Base URL có `/v1` (ví dụ `https://api.xingchiapi.com/v1`).
+3. Dán **API key** (`sk-...`), chọn **Kiểu API** (`Responses API (/responses)` mặc định hoặc `Chat Completions`), chọn **Model** (ví dụ `gpt-6.2-sol`, `gpt-6.1-sol`, `gpt-6.2-astra`), và nhập **HTTP Headers bổ sung** dạng JSON nếu nhà cung cấp yêu cầu.
+4. Nhấn **Kiểm tra kết nối** (không tốn token) rồi nhấn **Lưu cài đặt**.
 
 ## 3. Sử dụng
 
@@ -59,10 +61,9 @@ Trang hệ thống như `chrome://`, `edge://` và Chrome Web Store không cho p
 
 ## Bảo mật
 
-- API key chỉ được lưu cục bộ trong `chrome.storage.local` trên máy của bạn và chỉ được gửi trực tiếp từ background service worker tới `https://api.openai.com`.
+- API key chỉ được lưu cục bộ trong `chrome.storage.local` trên máy của bạn và chỉ được gửi trực tiếp từ background service worker tới Base URL bạn cấu hình.
 - Content script chạy trên trang web không bao giờ đọc hay tiếp xúc với API key.
-- Extension chỉ yêu cầu `host_permissions` tới `https://api.openai.com/*`.
-- Ảnh vùng chọn được gửi tới OpenAI để xử lý; tránh khoanh dữ liệu nhạy cảm ngoài câu hỏi.
+- Ảnh vùng chọn được gửi tới endpoint API bạn đã cấu hình để xử lý; tránh khoanh dữ liệu nhạy cảm ngoài câu hỏi.
 
 ## Kiểm thử
 

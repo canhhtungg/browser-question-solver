@@ -10,22 +10,46 @@
   <main>
     <div class="eyebrow">BROWSER QUESTION SOLVER</div>
     <h1>Cài đặt OpenAI API</h1>
-    <p class="lead">Nhập OpenAI (ChatGPT) API key để giải câu hỏi trực tiếp ngay trên trình duyệt, không cần chạy backend.</p>
+    <p class="lead">Hỗ trợ cả OpenAI chính chủ và các nhà cung cấp tương thích OpenAI (custom Base URL, Responses API, custom headers).</p>
     <form>
       <label>
-        OpenAI API key
+        Base URL
+        <input id="baseUrl" type="url" required autocomplete="off" spellcheck="false" placeholder="https://api.openai.com/v1">
+        <small>Mặc định <code>https://api.openai.com/v1</code>. Nếu dùng gateway/proxy (như <code>https://api.xingchiapi.com/v1</code>), nhập đúng URL có <code>/v1</code>.</small>
+      </label>
+
+      <label>
+        API key (Bearer token)
         <div class="key-row">
           <input id="apiKey" type="password" autocomplete="off" spellcheck="false" placeholder="sk-...">
           <button type="button" id="toggleKey" class="ghost">Hiện</button>
         </div>
-        <small>Tạo API key tại <code>platform.openai.com/api-keys</code>. Key chỉ được lưu cục bộ trên trình duyệt này.</small>
+        <small>Key chỉ được lưu cục bộ trên trình duyệt này (<code>chrome.storage.local</code>).</small>
       </label>
 
+      <div class="grid-2">
+        <label>
+          Kiểu API (Wire API)
+          <select id="wireApi">
+            <option value="responses">Responses API (/responses) — khuyên dùng</option>
+            <option value="chat_completions">Chat Completions (/chat/completions)</option>
+          </select>
+        </label>
+
+        <label>
+          Ngôn ngữ trả lời
+          <select id="language">
+            <option value="vi">Tiếng Việt</option>
+            <option value="en">English</option>
+          </select>
+        </label>
+      </div>
+
       <label>
-        Model OpenAI (hỗ trợ đọc ảnh)
+        Model (hỗ trợ đọc ảnh)
         <select id="model">
-          <option value="gpt-6.2-sol">GPT-6.2 Sol (Mới nhất, cân bằng tốc độ &amp; chi phí — khuyên dùng)</option>
-          <option value="gpt-6.2-astra">GPT-6.2 Astra (Mới nhất, suy luận mạnh nhất cho câu hỏi khó)</option>
+          <option value="gpt-6.2-sol">GPT-6.2 Sol (Mới nhất, cân bằng tốc độ &amp; chi phí)</option>
+          <option value="gpt-6.2-astra">GPT-6.2 Astra (Mới nhất, suy luận mạnh nhất)</option>
           <option value="gpt-6.1-sol">GPT-6.1 Sol</option>
           <option value="gpt-6-astra">GPT-6 Astra</option>
           <option value="__custom__">Model khác (tự nhập)…</option>
@@ -35,21 +59,19 @@
       <label id="customModelWrap" hidden>
         Tên model tùy chỉnh
         <input id="customModel" type="text" autocomplete="off" spellcheck="false" placeholder="Ví dụ: gpt-6.1-terra, gpt-6-luna...">
-        <small>Nhập đúng mã model OpenAI có hỗ trợ Vision.</small>
+        <small>Nhập đúng mã model có hỗ trợ Vision.</small>
       </label>
 
       <label>
-        Ngôn ngữ trả lời
-        <select id="language">
-          <option value="vi">Tiếng Việt</option>
-          <option value="en">English</option>
-        </select>
+        HTTP Headers bổ sung (tùy chọn, JSON)
+        <textarea id="extraHeaders" rows="2" autocomplete="off" spellcheck="false" placeholder='{"x-openai-actor-authorization": "local-image-extension"}'></textarea>
+        <small>Để trống nếu không cần. Dùng khi nhà cung cấp yêu cầu header tùy chỉnh dạng JSON.</small>
       </label>
 
       <div class="actions">
         <button type="button" id="clear" class="danger">Xóa key</button>
         <div class="actions-right">
-          <button type="button" id="test">Kiểm tra API key</button>
+          <button type="button" id="test">Kiểm tra kết nối</button>
           <button type="submit" class="save">Lưu cài đặt</button>
         </div>
       </div>
@@ -57,8 +79,8 @@
     </form>
 
     <aside>
-      <strong>Lưu ý bảo mật &amp; chi phí</strong>
-      <p>API key được lưu trong <code>chrome.storage.local</code> của trình duyệt và chỉ gửi trực tiếp qua HTTPS tới <code>https://api.openai.com</code> từ background service worker. Không gửi key cho máy chủ trung gian hay trang web đang xem.</p>
+      <strong>Lưu ý bảo mật</strong>
+      <p>API key được lưu trong <code>chrome.storage.local</code> và chỉ gửi trực tiếp từ background service worker tới Base URL bạn cấu hình. Content script trên trang web không bao giờ tiếp xúc với API key.</p>
     </aside>
   </main>
   <script src="options.js"></script>

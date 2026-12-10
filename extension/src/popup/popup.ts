@@ -11,11 +11,18 @@ document.addEventListener("DOMContentLoaded", async () => {
 
   if (hasKey) {
     status.className = "status ok";
-    statusText.textContent = `Sẵn sàng · ${settings.model}`;
+    let hostSuffix = "";
+    try {
+      const host = new URL(settings.baseUrl).host;
+      if (host !== "api.openai.com") hostSuffix = ` · ${host}`;
+    } catch {
+      // Ignore malformed URL display
+    }
+    statusText.textContent = `Sẵn sàng · ${settings.model}${hostSuffix}`;
   } else {
     status.className = "status bad";
-    statusText.textContent = "Chưa nhập OpenAI API key";
-    optionsButton.textContent = "Nhập OpenAI API key";
+    statusText.textContent = "Chưa nhập API key";
+    optionsButton.textContent = "Nhập API key";
   }
 
   selectButton.onclick = () => {
