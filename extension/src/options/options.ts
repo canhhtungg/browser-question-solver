@@ -148,6 +148,8 @@ document.addEventListener("DOMContentLoaded", async () => {
       baseUrlInput.value = preset.baseUrl;
       advWireApiSelect.value = preset.wireApi;
       wireApiSelect.value = preset.wireApi;
+      extraHeadersInput.value = "";
+      advancedBox.open = false;
     }
 
     const isLocalMode = mode === "ollama" || mode === "lmstudio";
@@ -297,7 +299,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   document.querySelector("#settingsForm")!.addEventListener("submit", async (event) => {
     event.preventDefault();
     const baseUrl = getCurrentBaseUrl();
-    const local = isLocalBaseUrl(baseUrl);
+    const isLocalMode = activeMode === "ollama" || activeMode === "lmstudio" || isLocalBaseUrl(baseUrl);
     const apiKey = activeMode === "ollama" || activeMode === "lmstudio" ? "" : apiKeyInput.value.trim();
     const wireApi = getCurrentWireApi();
     const model = resolveModel();
@@ -307,7 +309,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       report("Base URL phải là địa chỉ HTTPS hợp lệ hoặc HTTP localhost.", true);
       return;
     }
-    if (!local && !apiKey) {
+    if (!isLocalMode && !apiKey) {
       report("Vui lòng nhập API key.", true);
       return;
     }
@@ -336,23 +338,25 @@ document.addEventListener("DOMContentLoaded", async () => {
     report("Đã lưu cài đặt.");
   });
 
-  testButton.onclick = () => {
+  testButton.onclick = async () => {
     const baseUrl = getCurrentBaseUrl();
-    const local = isLocalBaseUrl(baseUrl);
+    const isLocalMode = activeMode === "ollama" || activeMode === "lmstudio" || isLocalBaseUrl(baseUrl);
     const apiKey = activeMode === "ollama" || activeMode === "lmstudio" ? "" : apiKeyInput.value.trim();
     const model = resolveModel() || defaults.model;
-    const extraHeaders = extraHeadersInput.value.trim();
+    const extraHeadersRaw = extraHeadersInput.value.trim();
 
     if (!validBaseUrl(baseUrl)) {
       report("Base URL không hợp lệ.", true);
       return;
     }
-    if (!local && !apiKey) {
+    if (!isLocalMode && !apiKey) {
       report("Vui lòng nhập API key trước khi kiểm tra.", true);
       return;
     }
+
+    let parsedHeaders: Record<string, string>;
     try {
-      parseExtraHeaders(extraHeaders);
+      parsedHeaders = parseExtraHeaders(extraHeadersRaw);
     } catch (error) {
       report(error instanceof Error ? error.message : "HTTP Headers bổ sung không hợp lệ.", true);
       return;
@@ -361,17 +365,86 @@ document.addEventListener("DOMContentLoaded", async () => {
     report("Đang kiểm tra kết nối…");
     testButton.disabled = true;
 
-    chrome.runtime.sendMessage(
-      { type: "TEST_KEY", baseUrl, apiKey, model, extraHeaders },
-      (response?: { ok?: boolean; detail?: string; error?: string }) => {
-        testButton.disabled = false;
-        const err = chrome.runtime.lastError?.message;
-        if (err || !response?.ok) {
-          report(response?.error || err || "Kiểm tra kết nối thất bại.", true);
+    const headers: Record<string, string> = { ...parsedHeaders };
+    if (apiKey) {
+      headers.Authorization = `Bearer ${apiKey}`;
+    }
+
+    const host = (() => {
+      try {
+        return new URL(baseUrl).host;
+      } catch {
+        return baseUrl;
+      }
+    })();
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 15_000);
+
+    try {
+      const response = await fetch(`${baseUrl}/models`, {
+        method: "GET",
+        headers,
+        signal: controller.signal,
+      });
+      const body = (await response.json().catch(() => ({}))) as {
+        data?: Array<{ id?: string }>;
+        error?: { message?: string };
+        message?: string;
+      };
+
+      if (response.ok) {
+        const models = Array.isArray(body.data) ? body.data : [];
+        if (models.length === 0) {
+          report(`Kết nối ${host} thành công · Sẵn sàng.`);
           return;
         }
-        report(response.detail || "Kết nối thành công.");
+        const found = models.some(
+          (item) =>
+            item?.id === model ||
+            item?.id === `models/${model}` ||
+            item?.id === `${model}:latest`
+        );
+        if (found) {
+          report(`Kết nối ${host} thành công · Model "${model}" sẵn sàng.`);
+          return;
+        }
+        if (isLocalMode) {
+          const available = models
+            .map((item) => item?.id)
+            .filter((id): id is string => Boolean(id))
+            .slice(0, 4)
+            .join(", ");
+          const hint = available ? ` Model hiện có: ${available}.` : "";
+          report(`Đã kết nối ${host} nhưng chưa thấy "${model}".${hint}`);
+          return;
+        }
+        report(`Kết nối ${host} thành công (không thấy "${model}" trong /models, bạn vẫn có thể thử gọi trực tiếp).`);
+        return;
       }
-    );
+
+      if (response.status === 401) {
+        report(`API key bị từ chối bởi ${host} (401). Hãy kiểm tra lại API key.`, true);
+      } else if (response.status === 403 && isLocalMode) {
+        report(`Máy chủ local (${host}) từ chối truy cập (403 CORS). Nếu dùng Ollama, đặt OLLAMA_ORIGINS=* rồi khởi động lại Ollama.`, true);
+      } else if (response.status === 403) {
+        const msg = body.error?.message || body.message || "";
+        report(msg ? `Từ chối quyền truy cập (${host}): ${msg}` : `Không có quyền truy cập (${host}, 403).`, true);
+      } else {
+        const msg = body.error?.message || body.message || "";
+        report(msg ? `Lỗi (${response.status}): ${msg}` : `Máy chủ ${host} trả về lỗi ${response.status}.`, true);
+      }
+    } catch (error) {
+      if (error instanceof DOMException && error.name === "AbortError") {
+        report("Kiểm tra kết nối quá thời gian.", true);
+      } else if (isLocalMode) {
+        report(`Không kết nối được máy chủ local (${host}). Hãy đảm bảo Ollama hoặc LM Studio đang chạy.`, true);
+      } else {
+        report(`Không thể kết nối tới ${host}. Hãy kiểm tra Base URL hoặc kết nối mạng.`, true);
+      }
+    } finally {
+      clearTimeout(timer);
+      testButton.disabled = false;
+    }
   };
 });

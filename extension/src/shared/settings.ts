@@ -121,7 +121,11 @@ export function inferProviderMode(baseUrl: string): ProviderMode {
 export function isLocalBaseUrl(raw: string): boolean {
   try {
     const url = new URL(normalizeBaseUrl(raw));
-    return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    const host = url.hostname.toLowerCase();
+    return (
+      url.protocol === "http:" &&
+      (host === "localhost" || host === "127.0.0.1" || host === "::1" || host === "[::1]" || host === "0.0.0.0")
+    );
   } catch {
     return false;
   }
@@ -131,14 +135,17 @@ export function validBaseUrl(raw: string): boolean {
   try {
     const url = new URL(normalizeBaseUrl(raw));
     if (url.protocol === "https:") return true;
-    return url.protocol === "http:" && ["localhost", "127.0.0.1"].includes(url.hostname);
+    return isLocalBaseUrl(raw);
   } catch {
     return false;
   }
 }
 
-export function isConfigured(settings: Pick<Settings, "baseUrl" | "apiKey">): boolean {
+export function isConfigured(
+  settings: Pick<Settings, "baseUrl" | "apiKey"> & { providerMode?: ProviderMode }
+): boolean {
   if (!validBaseUrl(settings.baseUrl)) return false;
+  if (settings.providerMode === "ollama" || settings.providerMode === "lmstudio") return true;
   return isLocalBaseUrl(settings.baseUrl) || Boolean(settings.apiKey.trim());
 }
 
