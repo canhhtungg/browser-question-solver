@@ -1,6 +1,8 @@
 import {
   defaults,
   getSettings,
+  isConfigured,
+  isLocalBaseUrl,
   normalizeBaseUrl,
   parseExtraHeaders,
   validBaseUrl,
@@ -127,7 +129,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, sender, respond) 
   }
 
   if (message.type === "SOLVE") {
-    solveWithOpenAI(message.image).then(
+    solveQuestion(message.image).then(
       (data) => respond({ ok: true, data }),
       (error) => respond({ ok: false, error: readable(error) })
     );
@@ -135,7 +137,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, sender, respond) 
   }
 
   if (message.type === "TEST_KEY") {
-    testOpenAIKey({
+    testConnection({
       baseUrl: message.baseUrl || defaults.baseUrl,
       apiKey: message.apiKey || "",
       model: message.model || defaults.model,
@@ -152,7 +154,7 @@ chrome.runtime.onMessage.addListener((message: RuntimeMessage, sender, respond) 
 
 async function handleShortcutSelection(): Promise<void> {
   const settings = await getSettings();
-  if (!settings.apiKey) {
+  if (!isConfigured(settings)) {
     await chrome.runtime.openOptionsPage();
     return;
   }
@@ -165,8 +167,8 @@ async function handleShortcutSelection(): Promise<void> {
 
 async function startSelection(): Promise<void> {
   const settings = await getSettings();
-  if (!settings.apiKey) {
-    throw new Error("Chưa nhập OpenAI API key. Hãy mở Cài đặt để thêm key.");
+  if (!isConfigured(settings)) {
+    throw new Error("Chưa cấu hình API key. Hãy mở Cài đặt để thiết lập.");
   }
 
   const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
@@ -193,21 +195,25 @@ function buildHeaders(apiKey: string, extraHeadersRaw: string, json = false): Re
   if (json) {
     headers["Content-Type"] = "application/json";
   }
-  headers.Authorization = `Bearer ${apiKey}`;
+  if (apiKey.trim()) {
+    headers.Authorization = `Bearer ${apiKey.trim()}`;
+  }
   return headers;
 }
 
-async function solveWithOpenAI(image?: string): Promise<SolveResult> {
+async function solveQuestion(image?: string): Promise<SolveResult> {
   if (!image || !image.startsWith("data:image/")) {
     throw new Error("Không có dữ liệu ảnh hợp lệ để phân tích.");
   }
 
-  const { baseUrl, apiKey, wireApi, model, extraHeaders, language } = await getSettings();
-  if (!apiKey) {
-    throw new Error("Chưa nhập API key. Hãy mở Cài đặt để thêm key.");
-  }
+  const settings = await getSettings();
+  const { baseUrl, apiKey, wireApi, model, extraHeaders, language } = settings;
+
   if (!validBaseUrl(baseUrl)) {
     throw new Error("Base URL không hợp lệ. Hãy kiểm tra lại trong Cài đặt.");
+  }
+  if (!isConfigured(settings)) {
+    throw new Error("Chưa nhập API key cho máy chủ từ xa. Hãy mở Cài đặt để thêm key.");
   }
 
   const langLabel = language === "en" ? "English" : "Tiếng Việt";
@@ -222,17 +228,27 @@ async function solveWithOpenAI(image?: string): Promise<SolveResult> {
     `Trả về JSON với 3 trường: answer, explanation, confidence.`;
 
   const headers = buildHeaders(apiKey, extraHeaders, true);
+  const timeoutMs = isLocalBaseUrl(baseUrl) ? 120_000 : 90_000;
+
   const rawText =
-    wireApi === "chat_completions"
-      ? await solveViaChatCompletions(baseUrl, headers, model, systemPrompt, userPrompt, image)
-      : await solveViaResponses(baseUrl, headers, model, systemPrompt, userPrompt, image);
+    wireApi === "responses"
+      ? await solveViaResponses(baseUrl, headers, model, systemPrompt, userPrompt, image, timeoutMs)
+      : await solveViaChatCompletions(
+          baseUrl,
+          headers,
+          model,
+          systemPrompt,
+          userPrompt,
+          image,
+          timeoutMs
+        );
 
   const parsed = parseSolveJson(rawText);
   return {
     answer: parsed.answer,
     explanation: parsed.explanation,
     confidence: parsed.confidence,
-    provider: "openai",
+    provider: isLocalBaseUrl(baseUrl) ? "local" : "openai",
     model,
   };
 }
@@ -244,10 +260,11 @@ async function solveViaResponses(
   systemPrompt: string,
   userPrompt: string,
   image: string,
+  timeoutMs: number,
   useStructuredFormat = true
 ): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   const requestBody: Record<string, unknown> = {
     model,
@@ -284,7 +301,16 @@ async function solveViaResponses(
         useStructuredFormat &&
         /json_schema|text\.format|format/i.test(errorMsg)
       ) {
-        return await solveViaResponses(baseUrl, headers, model, systemPrompt, userPrompt, image, false);
+        return await solveViaResponses(
+          baseUrl,
+          headers,
+          model,
+          systemPrompt,
+          userPrompt,
+          image,
+          timeoutMs,
+          false
+        );
       }
       throw new Error(formatApiError(response.status, body, model, baseUrl));
     }
@@ -302,7 +328,7 @@ async function solveViaResponses(
     return text;
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new Error(`Không thể kết nối tới ${safeHost(baseUrl)}. Hãy kiểm tra Base URL hoặc kết nối mạng.`);
+      throw new Error(formatNetworkError(baseUrl));
     }
     throw error;
   } finally {
@@ -317,10 +343,14 @@ async function solveViaChatCompletions(
   systemPrompt: string,
   userPrompt: string,
   image: string,
-  responseFormat: unknown = CHAT_SOLVE_FORMAT
+  timeoutMs: number,
+  options: { formatMode: "schema" | "json_object" | "none"; tokenField: "max_completion_tokens" | "max_tokens" } = {
+    formatMode: "schema",
+    tokenField: "max_completion_tokens",
+  }
 ): Promise<string> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 90_000);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
 
   const messages = [
     { role: "system", content: systemPrompt },
@@ -333,16 +363,22 @@ async function solveViaChatCompletions(
     },
   ];
 
+  const payload: Record<string, unknown> = {
+    model,
+    messages,
+    [options.tokenField]: 4096,
+  };
+  if (options.formatMode === "schema") {
+    payload.response_format = CHAT_SOLVE_FORMAT;
+  } else if (options.formatMode === "json_object") {
+    payload.response_format = { type: "json_object" };
+  }
+
   try {
     const response = await fetch(`${baseUrl}/chat/completions`, {
       method: "POST",
       headers,
-      body: JSON.stringify({
-        model,
-        messages,
-        response_format: responseFormat,
-        max_completion_tokens: 4096,
-      }),
+      body: JSON.stringify(payload),
       signal: controller.signal,
     });
 
@@ -350,20 +386,25 @@ async function solveViaChatCompletions(
 
     if (!response.ok) {
       const errorMsg = body.error?.message || body.message || "";
-      if (
-        response.status === 400 &&
-        responseFormat === CHAT_SOLVE_FORMAT &&
-        /json_schema|response_format/i.test(errorMsg)
-      ) {
-        return await solveViaChatCompletions(
-          baseUrl,
-          headers,
-          model,
-          systemPrompt,
-          userPrompt,
-          image,
-          { type: "json_object" }
-        );
+      if (response.status === 400) {
+        if (options.tokenField === "max_completion_tokens" && /max_completion_tokens/i.test(errorMsg)) {
+          return await solveViaChatCompletions(baseUrl, headers, model, systemPrompt, userPrompt, image, timeoutMs, {
+            ...options,
+            tokenField: "max_tokens",
+          });
+        }
+        if (options.formatMode === "schema" && /json_schema|response_format/i.test(errorMsg)) {
+          return await solveViaChatCompletions(baseUrl, headers, model, systemPrompt, userPrompt, image, timeoutMs, {
+            ...options,
+            formatMode: "json_object",
+          });
+        }
+        if (options.formatMode === "json_object" && /response_format|json_object/i.test(errorMsg)) {
+          return await solveViaChatCompletions(baseUrl, headers, model, systemPrompt, userPrompt, image, timeoutMs, {
+            ...options,
+            formatMode: "none",
+          });
+        }
       }
       throw new Error(formatApiError(response.status, body, model, baseUrl));
     }
@@ -384,7 +425,7 @@ async function solveViaChatCompletions(
     return rawText;
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new Error(`Không thể kết nối tới ${safeHost(baseUrl)}. Hãy kiểm tra Base URL hoặc kết nối mạng.`);
+      throw new Error(formatNetworkError(baseUrl));
     }
     throw error;
   } finally {
@@ -392,7 +433,7 @@ async function solveViaChatCompletions(
   }
 }
 
-async function testOpenAIKey(params: {
+async function testConnection(params: {
   baseUrl: string;
   apiKey: string;
   model: string;
@@ -401,11 +442,12 @@ async function testOpenAIKey(params: {
   const baseUrl = normalizeBaseUrl(params.baseUrl);
   const apiKey = params.apiKey.trim();
   const model = params.model.trim() || defaults.model;
+  const local = isLocalBaseUrl(baseUrl);
 
   if (!validBaseUrl(baseUrl)) {
-    throw new Error("Base URL phải là địa chỉ HTTPS hợp lệ (hoặc HTTP localhost).");
+    throw new Error("Base URL phải là địa chỉ HTTPS hợp lệ hoặc HTTP localhost.");
   }
-  if (!apiKey) {
+  if (!local && !apiKey) {
     throw new Error("Vui lòng nhập API key trước khi kiểm tra.");
   }
 
@@ -425,16 +467,24 @@ async function testOpenAIKey(params: {
     if (response.ok) {
       const models = Array.isArray(body.data) ? body.data : [];
       if (models.length === 0) {
-        return `Kết nối ${safeHost(baseUrl)} thành công · API key hợp lệ.`;
+        return `Kết nối ${safeHost(baseUrl)} thành công · Sẵn sàng.`;
       }
-      const found = models.some((item) => item?.id === model);
+      const found = models.some((item) => item?.id === model || item?.id === `${model}:latest`);
       if (found) {
         return `Kết nối ${safeHost(baseUrl)} thành công · Model "${model}" sẵn sàng.`;
       }
-      return `API key hợp lệ trên ${safeHost(baseUrl)} (không thấy "${model}" trong /models, bạn vẫn có thể thử giải trực tiếp).`;
+      if (local) {
+        const available = models
+          .map((item) => item?.id)
+          .filter((id): id is string => Boolean(id))
+          .slice(0, 4)
+          .join(", ");
+        const hint = available ? ` Model hiện có: ${available}.` : "";
+        return `Đã kết nối ${safeHost(baseUrl)} nhưng chưa thấy "${model}".${hint}`;
+      }
+      return `API key hợp lệ trên ${safeHost(baseUrl)} (không thấy "${model}" trong /models, bạn vẫn có thể thử gọi trực tiếp).`;
     }
 
-    // Fallback to checking /models/<model> if the provider does not list all models at /models.
     if (response.status === 404 || response.status === 405) {
       const singleResp = await fetch(`${baseUrl}/models/${encodeURIComponent(model)}`, {
         method: "GET",
@@ -451,7 +501,7 @@ async function testOpenAIKey(params: {
     throw new Error(formatApiError(response.status, body, model, baseUrl));
   } catch (error) {
     if (error instanceof TypeError) {
-      throw new Error(`Không thể kết nối tới ${safeHost(baseUrl)}. Hãy kiểm tra Base URL hoặc kết nối mạng.`);
+      throw new Error(formatNetworkError(baseUrl));
     }
     throw error;
   } finally {
@@ -494,7 +544,11 @@ function extractChatMessageText(
 }
 
 function parseSolveJson(raw: string): { answer: string; explanation: string; confidence: number } {
-  const cleaned = raw.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/, "").trim();
+  const cleaned = raw
+    .replace(/<think>[\s\S]*?<\/think>/gi, "")
+    .replace(/^```(?:json)?\s*/i, "")
+    .replace(/\s*```$/, "")
+    .trim();
   try {
     const parsed = JSON.parse(cleaned) as Record<string, unknown>;
     const answer = typeof parsed.answer === "string" ? parsed.answer.trim() : "";
@@ -529,10 +583,19 @@ function safeHost(baseUrl: string): string {
   }
 }
 
+function formatNetworkError(baseUrl: string): string {
+  const host = safeHost(baseUrl);
+  if (isLocalBaseUrl(baseUrl)) {
+    return `Không kết nối được máy chủ local (${host}). Hãy đảm bảo Ollama hoặc LM Studio đang chạy.`;
+  }
+  return `Không thể kết nối tới ${host}. Hãy kiểm tra Base URL hoặc kết nối mạng.`;
+}
+
 function formatApiError(status: number, body: OpenAIErrorBody, model: string, baseUrl: string): string {
   const code = body.error?.code || "";
   const message = body.error?.message || body.message || "";
   const host = safeHost(baseUrl);
+  const local = isLocalBaseUrl(baseUrl);
 
   if (status === 401) {
     return `API key bị từ chối bởi ${host} (401). Hãy kiểm tra lại API key và Base URL trong Cài đặt.`;
@@ -544,9 +607,15 @@ function formatApiError(status: number, body: OpenAIErrorBody, model: string, ba
     return `Máy chủ ${host} đang giới hạn tốc độ yêu cầu (429). Hãy thử lại sau vài giây.`;
   }
   if (status === 404) {
+    if (local) {
+      return `Không tìm thấy model "${model}" trên ${host} (404). Nếu dùng Ollama, hãy chạy: ollama pull ${model}`;
+    }
     return `Endpoint hoặc model "${model}" không tồn tại trên ${host} (404). Hãy kiểm tra Base URL và Kiểu API.`;
   }
   if (status === 403) {
+    if (local) {
+      return `Máy chủ local (${host}) từ chối truy cập (403 CORS). Nếu dùng Ollama, đặt OLLAMA_ORIGINS=* rồi khởi động lại Ollama.`;
+    }
     return message ? `Từ chối quyền truy cập (${host}): ${message}` : `API key không có quyền truy cập model này trên ${host}.`;
   }
   if (status >= 500) {
@@ -557,7 +626,7 @@ function formatApiError(status: number, body: OpenAIErrorBody, model: string, ba
 
 function readable(error: unknown): string {
   if (error instanceof DOMException && error.name === "AbortError") {
-    return "API phản hồi quá thời gian. Hãy thử lại.";
+    return "API phản hồi quá thời gian. Hãy thử lại hoặc chọn model nhẹ hơn.";
   }
   return error instanceof Error ? error.message : "Đã xảy ra lỗi không xác định.";
 }

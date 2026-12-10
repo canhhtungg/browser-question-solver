@@ -27,7 +27,7 @@ function startSelection(): void {
   host = document.createElement("div");
   host.id = "bqs-host";
   const root = host.attachShadow({ mode: "open" });
-  root.innerHTML = `<style>${styles}</style><div class="shade"><div class="hint">Kéo để chọn câu hỏi · ESC để hủy</div><div class="box"></div></div>`;
+  root.innerHTML = `<style>${styles}</style><div class="shade"><div class="hint">Kéo để khoanh câu hỏi · ESC để hủy</div><div class="box"></div></div>`;
   document.documentElement.append(host);
 
   const shade = root.querySelector<HTMLDivElement>(".shade")!;
@@ -108,7 +108,7 @@ async function process(rect: Rect): Promise<void> {
       image,
     });
     if (!solved.ok || !solved.data) {
-      throw new Error(solved.error || "OpenAI không trả về kết quả.");
+      throw new Error(solved.error || "AI không trả về kết quả.");
     }
     renderResult(rect, solved.data);
   } catch (error) {
@@ -159,8 +159,8 @@ function showPanel(rect: Rect, html: string): ShadowRoot {
   Object.assign(host.style, {
     position: "fixed",
     zIndex: "2147483647",
-    left: `${Math.max(12, Math.min(rect.x, innerWidth - 400))}px`,
-    top: `${Math.max(12, Math.min(innerHeight - 60, rect.y + rect.height + 10))}px`,
+    left: `${Math.max(12, Math.min(rect.x, innerWidth - 420))}px`,
+    top: `${Math.max(12, Math.min(innerHeight - 64, rect.y + rect.height + 10))}px`,
   });
   const root = host.attachShadow({ mode: "open" });
   root.innerHTML = `<style>${styles}</style><section class="panel">${html}</section>`;
@@ -171,11 +171,27 @@ function showPanel(rect: Rect, html: string): ShadowRoot {
 function renderResult(rect: Rect, result: Result): void {
   const root = showPanel(
     rect,
-    `<div class="compact"><span class="brand">Lời giải</span><strong class="answer"></strong><button id="close" aria-label="Đóng">×</button></div>`
+    `<div class="compact"><span class="dot" aria-hidden="true"></span><span class="brand">Lời giải</span><strong class="answer"></strong><button id="copy" class="icon-btn" title="Sao chép đáp án" aria-label="Sao chép đáp án"><svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg></button><button id="close" class="icon-btn" aria-label="Đóng">×</button></div>`
   );
   const answer = root.querySelector<HTMLElement>(".answer")!;
   answer.textContent = result.answer;
   answer.title = `Giải thích: ${result.explanation}`;
+
+  const copyBtn = root.querySelector<HTMLButtonElement>("#copy")!;
+  copyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(result.answer);
+      copyBtn.classList.add("copied");
+      copyBtn.textContent = "✓";
+      setTimeout(() => {
+        copyBtn.classList.remove("copied");
+        copyBtn.innerHTML = `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>`;
+      }, 1200);
+    } catch {
+      // Clipboard may be blocked on non-HTTPS pages
+    }
+  };
+
   root.querySelector<HTMLButtonElement>("#close")!.onclick = () => {
     host?.remove();
     host = null;
@@ -185,7 +201,7 @@ function renderResult(rect: Rect, result: Result): void {
 function showError(rect: Rect, message: string): void {
   const root = showPanel(
     rect,
-    `<div class="compact error-row"><span class="error">Không thể giải</span><span class="message"></span><button id="close" aria-label="Đóng">×</button></div>`
+    `<div class="compact error-row"><span class="error">Không thể giải</span><span class="message"></span><button id="close" class="icon-btn" aria-label="Đóng">×</button></div>`
   );
   root.querySelector<HTMLElement>(".panel")!.classList.add("is-error");
   const msg = root.querySelector<HTMLElement>(".message")!;
@@ -198,4 +214,23 @@ function showError(rect: Rect, message: string): void {
 }
 
 const styles = `
-*{box-sizing:border-box}.shade{position:fixed;inset:0;background:rgba(15,23,42,.24);cursor:crosshair;user-select:none;z-index:2147483647;font-family:Arial,system-ui,sans-serif}.hint{position:fixed;top:20px;left:50%;transform:translateX(-50%);padding:7px 11px;border-radius:999px;background:#fff;color:#475569;border:1px solid #dbe2ea;font:600 12px Arial,system-ui,sans-serif;box-shadow:0 3px 12px rgba(15,23,42,.12);pointer-events:none}.box{display:none;position:fixed;border:2px solid #2563eb;background:rgba(37,99,235,.07);box-shadow:0 0 0 9999px rgba(15,23,42,.2);pointer-events:none}.panel{display:block;width:max-content;max-width:min(440px,calc(100vw - 24px));background:#fff;color:#1f2937;border:1px solid #d7dde5;border-radius:999px;box-shadow:0 5px 16px rgba(15,23,42,.14);font:13px/1.25 Arial,system-ui,sans-serif;animation:pop .12s ease-out}.panel.is-error{border-radius:12px}@keyframes pop{from{opacity:0;transform:translateY(3px)}}.compact{display:flex;align-items:center;gap:8px;min-height:34px;padding:5px 6px 5px 11px}.error-row{align-items:flex-start;padding:8px 8px 8px 12px}.brand{flex:none;color:#64748b;font-size:11px;font-weight:600}.answer{min-width:18px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#111827;font-size:14px;font-weight:750}.message{max-width:300px;white-space:normal;word-break:break-word;line-height:1.4;color:#374151;user-select:text}.error{flex:none;color:#b91c1c;font-weight:700;padding-top:1px}button{flex:none;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#64748b;padding:0;cursor:pointer;font-size:16px;line-height:24px}button:hover{background:#f1f5f9}.loading{padding:9px 12px;display:flex;align-items:center;gap:8px;white-space:nowrap}.loading i{width:12px;height:12px;border:2px solid #cbd5e1;border-top-color:#2563eb;border-radius:50%;animation:spin .8s linear infinite}@keyframes spin{to{transform:rotate(360deg)}}`;
+*{box-sizing:border-box}
+.shade{position:fixed;inset:0;background:rgba(24,28,36,.22);cursor:crosshair;user-select:none;z-index:2147483647;font-family:"SF Pro Display","Segoe UI Variable",system-ui,sans-serif}
+.hint{position:fixed;top:20px;left:50%;transform:translateX(-50%);padding:7px 13px;border-radius:999px;background:#fff;color:#334155;border:1px solid #e2ddd3;font:600 12px "SF Pro Display",system-ui,sans-serif;box-shadow:0 4px 14px rgba(24,28,36,.12);pointer-events:none}
+.box{display:none;position:fixed;border:2px solid #147a63;border-radius:4px;background:rgba(20,122,99,.08);box-shadow:0 0 0 9999px rgba(24,28,36,.2);pointer-events:none}
+.panel{display:block;width:max-content;max-width:min(460px,calc(100vw - 24px));background:#fff;color:#181c24;border:1px solid #e2ddd3;border-radius:999px;box-shadow:0 2px 4px rgba(24,28,36,.06),0 10px 28px -8px rgba(24,28,36,.18);font:13px/1.3 "SF Pro Display","Segoe UI Variable",system-ui,sans-serif;animation:pop .14s cubic-bezier(.16,1,.3,1)}
+.panel.is-error{border-radius:13px}
+@keyframes pop{from{opacity:0;transform:translateY(4px) scale(.98)}}
+.compact{display:flex;align-items:center;gap:7px;min-height:36px;padding:5px 7px 5px 12px}
+.error-row{align-items:flex-start;padding:9px 9px 9px 13px}
+.dot{flex:none;width:7px;height:7px;border-radius:50%;background:#147a63}
+.brand{flex:none;color:#656d7c;font-size:11.5px;font-weight:600}
+.answer{min-width:18px;max-width:300px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#181c24;font-size:13.5px;font-weight:750;letter-spacing:-.01em}
+.message{max-width:300px;white-space:normal;word-break:break-word;line-height:1.42;color:#334155;user-select:text}
+.error{flex:none;color:#b91c1c;font-weight:700;padding-top:1px}
+.icon-btn{flex:none;width:24px;height:24px;border:0;border-radius:50%;background:transparent;color:#656d7c;padding:0;cursor:pointer;font-size:15px;display:grid;place-items:center;transition:background .12s ease,color .12s ease}
+.icon-btn:hover{background:#f3efe7;color:#181c24}
+.icon-btn.copied{color:#147a63;font-size:13px;font-weight:700}
+.loading{padding:9px 13px;display:flex;align-items:center;gap:8px;white-space:nowrap;color:#334155;font-weight:500}
+.loading i{width:13px;height:13px;border:2px solid #d5e8e3;border-top-color:#147a63;border-radius:50%;animation:spin .75s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}`;

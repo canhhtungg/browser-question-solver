@@ -2,23 +2,62 @@
 <html lang="vi">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Question Solver</title>
   <link rel="stylesheet" href="popup.css">
 </head>
 <body>
-  <main>
-    <header>
-      <div class="logo">QS</div>
-      <div>
-        <h1>Question Solver</h1>
-        <p>OpenAI (ChatGPT) Vision</p>
+  <main class="popup">
+    <header class="header">
+      <div class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M4 8V5a1 1 0 0 1 1-1h3"/>
+          <path d="M16 4h3a1 1 0 0 1 1 1v3"/>
+          <path d="M20 16v3a1 1 0 0 1-1 1h-3"/>
+          <path d="M8 20H5a1 1 0 0 1-1-1v-3"/>
+          <circle cx="12" cy="12" r="3"/>
+        </svg>
       </div>
+      <div class="brand-copy">
+        <h1>Question Solver</h1>
+        <p id="modeLabel">AI Vision · Trực tiếp</p>
+      </div>
+      <span id="modeBadge" class="mode-badge">Local</span>
     </header>
-    <div id="status" class="status checking"><i></i><span>Đang kiểm tra cài đặt…</span></div>
-    <button id="select" class="primary">⌗ Khoanh vùng câu hỏi</button>
-    <div class="shortcut"><span>Phím tắt</span><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>S</kbd></div>
-    <button id="options" class="secondary">Cài đặt API key</button>
+
+    <section id="status" class="status checking" aria-live="polite">
+      <span class="dot" aria-hidden="true"></span>
+      <div class="status-copy">
+        <strong id="statusTitle">Đang kiểm tra…</strong>
+        <span id="statusMeta">Đọc cấu hình hiện tại</span>
+      </div>
+    </section>
+
+    <button id="select" class="btn-primary" type="button">
+      <span class="btn-label">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M6 2v14a2 2 0 0 0 2 2h14"/>
+          <path d="M18 22V8a2 2 0 0 0-2-2H2"/>
+        </svg>
+        <span>Khoanh vùng câu hỏi</span>
+      </span>
+      <span class="kbd-group" aria-hidden="true"><kbd>Ctrl</kbd><kbd>⇧</kbd><kbd>S</kbd></span>
+    </button>
+
+    <button id="options" class="btn-secondary" type="button">
+      <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <line x1="4" y1="21" x2="4" y2="14"/>
+        <line x1="4" y1="10" x2="4" y2="3"/>
+        <line x1="12" y1="21" x2="12" y2="12"/>
+        <line x1="12" y1="8" x2="12" y2="3"/>
+        <line x1="20" y1="21" x2="20" y2="16"/>
+        <line x1="20" y1="12" x2="20" y2="3"/>
+        <line x1="1" y1="14" x2="7" y2="14"/>
+        <line x1="9" y1="8" x2="15" y2="8"/>
+        <line x1="17" y1="16" x2="23" y2="16"/>
+      </svg>
+      <span>Cài đặt kết nối &amp; Model</span>
+    </button>
   </main>
   <script src="popup.js"></script>
 </body>
