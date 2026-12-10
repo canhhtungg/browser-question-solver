@@ -13,7 +13,7 @@ PNG_1X1 = base64.b64encode(
 
 
 def override_settings() -> Settings:
-    return Settings(ai_provider="groq", groq_api_key="test-key", groq_model="qwen/qwen3.8-27b")
+    return Settings(ai_provider="openai", openai_api_key="test-key", openai_model="gpt-6.2-sol")
 
 
 app.dependency_overrides[get_settings] = override_settings
@@ -25,8 +25,8 @@ def test_health():
     assert response.status_code == 200
     assert response.json() == {
         "status": "ok",
-        "provider": "groq",
-        "model": "qwen/qwen3.8-27b",
+        "provider": "openai",
+        "model": "gpt-6.2-sol",
         "configured": True,
     }
 
@@ -45,8 +45,8 @@ def test_solve_returns_structured_result(mock_solve):
         "answer": "B. 4",
         "explanation": "2 + 2 = 4.",
         "confidence": 0.99,
-        "provider": "groq",
-        "model": "qwen/qwen3.8-27b",
+        "provider": "openai",
+        "model": "gpt-6.2-sol",
     }
     mock_solve.assert_awaited_once()
 

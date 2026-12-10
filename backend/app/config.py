@@ -4,11 +4,11 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    ai_provider: str = "groq"
+    ai_provider: str = "openai"
     groq_api_key: str | None = None
     groq_model: str = "qwen/qwen3.8-27b"
     openai_api_key: str | None = None
-    openai_model: str = "gpt-5-mini"
+    openai_model: str = "gpt-6.2-sol"
     ai_timeout_seconds: float = 45.0
     max_request_mb: int = 8
     max_image_mb: int = 6

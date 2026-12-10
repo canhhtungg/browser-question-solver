@@ -80,9 +80,9 @@ async def solve_image(image_url: str, language: str, settings: Settings) -> Solv
         except (json.JSONDecodeError, ValueError) as exc:
             raise RuntimeError("Groq trả về JSON không hợp lệ.") from exc
 
-    response = await client.responses.parse(
+    completion = await client.chat.completions.create(
         model=settings.openai_model,
-        input=[
+        messages=[
             {
                 "role": "system",
                 "content": (
@@ -94,13 +94,34 @@ async def solve_image(image_url: str, language: str, settings: Settings) -> Solv
             {
                 "role": "user",
                 "content": [
-                    {"type": "input_text", "text": prompt},
-                    {"type": "input_image", "image_url": image_url, "detail": "high"},
+                    {"type": "text", "text": prompt},
+                    {"type": "image_url", "image_url": {"url": image_url, "detail": "high"}},
                 ],
             },
         ],
-        text_format=SolveResult,
+        response_format={
+            "type": "json_schema",
+            "json_schema": {
+                "name": "solve_result",
+                "strict": True,
+                "schema": {
+                    "type": "object",
+                    "properties": {
+                        "answer": {"type": "string"},
+                        "explanation": {"type": "string"},
+                        "confidence": {"type": "number"},
+                    },
+                    "required": ["answer", "explanation", "confidence"],
+                    "additionalProperties": False,
+                },
+            },
+        },
+        max_completion_tokens=4096,
     )
-    if response.output_parsed is None:
-        raise RuntimeError("OpenAI không trả về kết quả có cấu trúc.")
-    return response.output_parsed
+    content = completion.choices[0].message.content
+    if not content:
+        raise RuntimeError("OpenAI không trả về nội dung.")
+    try:
+        return SolveResult.model_validate(json.loads(content))
+    except (json.JSONDecodeError, ValueError) as exc:
+        raise RuntimeError("OpenAI trả về JSON không hợp lệ.") from exc

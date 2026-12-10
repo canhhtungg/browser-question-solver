@@ -1,56 +1,24 @@
 # Browser Question Solver
 
-Tiện ích Chrome/Edge Manifest V3 cho phép khoanh vùng câu hỏi trên trang web, chụp đúng vùng đã chọn và gửi ảnh tới FastAPI chạy cục bộ. Backend mặc định dùng **Groq Vision** và trả về JSON có cấu trúc gồm `answer`, `explanation`, `confidence`; OpenAI vẫn là tùy chọn dự phòng.
+Tiện ích Chrome/Edge Manifest V3 cho phép khoanh vùng câu hỏi trên trang web, chụp đúng vùng đã chọn và gửi trực tiếp tới **OpenAI (ChatGPT) Vision API** bằng API key của bạn — **không cần chạy backend**.
 
 ## Tính năng
 
-- Kích hoạt bằng **Ctrl+Shift+S** (macOS: **Command+Shift+S**) hoặc nút trong popup.
-- Kéo chuột để chọn vùng; ảnh được crop theo đúng tỉ lệ màn hình/zoom.
-- Floating panel cách ly bằng Shadow DOM, có đáp án, giải thích, độ tin cậy và nút sao chép.
-- Popup kiểm tra trạng thái backend; trang Options chỉ cho phép URL `localhost`/`127.0.0.1`.
-- Timeout, lỗi API dễ hiểu, giới hạn request 8 MB và ảnh 6 MB mặc định.
-- Mặc định dùng Groq `qwen/qwen3.8-27b`; có thể đổi sang OpenAI bằng biến môi trường.
+- Chạy độc lập 100% trên trình duyệt bằng **OpenAI API key** (`sk-...`), không cần cài Python hay Docker.
+- Kích hoạt nhanh bằng **Ctrl+Shift+S** (macOS: **Command+Shift+S**) hoặc nút trong popup.
+- Kéo chuột khoanh vùng câu hỏi; ảnh được chụp sạch (không dính lớp phủ) và crop đúng tỉ lệ màn hình/zoom.
+- Panel kết quả gọn 1 dòng (Shadow DOM), di chuột vào đáp án để xem giải thích chi tiết.
+- Hỗ trợ chọn model OpenAI mới (`gpt-6.2-sol`, `gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-astra`, hoặc tự nhập tên model) và kiểm tra API key ngay trong trang Cài đặt.
 
 ## Cấu trúc
 
 ```text
 browser-question-solver/
-├── backend/        # FastAPI + OpenAI Responses API + pytest
-├── extension/      # TypeScript + esbuild, Manifest V3
-└── docker-compose.yml
+├── extension/      # Tiện ích Chrome/Edge (TypeScript + esbuild, Manifest V3)
+└── backend/        # (Tùy chọn) FastAPI backend nếu muốn dùng qua server cục bộ
 ```
 
-## 1. Chạy backend
-
-Yêu cầu Python 3.11+.
-
-```bash
-cd backend
-python -m venv .venv
-source .venv/bin/activate             # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
-cp .env.example .env
-```
-
-Mở `backend/.env` và đặt `GROQ_API_KEY`. Không truyền key qua URL, command line hoặc tiện ích.
-
-```bash
-uvicorn app.main:app --host 127.0.0.1 --port 8000
-```
-
-Kiểm tra: <http://127.0.0.1:8000/api/health>. Swagger: <http://127.0.0.1:8000/docs>.
-
-### Chạy bằng Docker
-
-Tạo `backend/.env` như trên, sau đó:
-
-```bash
-docker compose up --build
-```
-
-Compose chỉ publish cổng lên `127.0.0.1` của máy chủ.
-
-## 2. Build và cài extension
+## 1. Build và cài extension
 
 Yêu cầu Node.js 20+.
 
@@ -60,62 +28,54 @@ npm install
 npm run build
 ```
 
-### Chrome
+### Cài lên Chrome
 
 1. Mở `chrome://extensions` và bật **Developer mode**.
 2. Chọn **Load unpacked**.
 3. Chọn thư mục `extension/dist`.
 
-### Edge
+### Cài lên Edge
 
 1. Mở `edge://extensions` và bật **Developer mode**.
-2. Chọn **Load unpacked** và mở `extension/dist`.
+2. Chọn **Load unpacked** và chọn thư mục `extension/dist`.
 
 Nếu phím tắt bị trình duyệt/hệ điều hành chiếm, chỉnh tại `chrome://extensions/shortcuts` hoặc `edge://extensions/shortcuts`.
 
+## 2. Cấu hình OpenAI (ChatGPT) API key
+
+1. Lấy API key tại <https://platform.openai.com/api-keys> (lưu ý tài khoản OpenAI API cần có credit/billing).
+2. Mở popup tiện ích → chọn **Nhập OpenAI API key** (hoặc **Cài đặt API key**).
+3. Dán API key (`sk-...`), chọn model (mặc định `gpt-6.2-sol`) và ngôn ngữ trả lời.
+4. Nhấn **Kiểm tra API key** (không tốn token) rồi nhấn **Lưu cài đặt**.
+
 ## 3. Sử dụng
 
-1. Khởi động backend.
-2. Mở trang chứa câu hỏi.
-3. Nhấn **Ctrl+Shift+S** hoặc mở popup và chọn **Khoanh vùng câu hỏi**.
-4. Kéo chuột bao quanh toàn bộ câu hỏi và các lựa chọn.
-5. Xem đáp án trong panel nổi; mở **Giải thích** khi cần.
+1. Mở trang web chứa câu hỏi.
+2. Nhấn **Ctrl+Shift+S** hoặc mở popup và chọn **Khoanh vùng câu hỏi**.
+3. Kéo chuột bao quanh toàn bộ câu hỏi và các lựa chọn.
+4. Đáp án hiện ngay trong panel nổi; di chuột lên đáp án để xem phần giải thích.
 
 Trang hệ thống như `chrome://`, `edge://` và Chrome Web Store không cho phép extension chèn script.
 
-## Cấu hình
-
-Backend đọc các biến môi trường sau:
-
-| Biến | Mặc định | Ý nghĩa |
-|---|---:|---|
-| `AI_PROVIDER` | `groq` | `groq` hoặc `openai` |
-| `GROQ_API_KEY` | bắt buộc khi dùng Groq | API key Groq, chỉ tồn tại ở backend |
-| `GROQ_MODEL` | `qwen/qwen3.8-27b` | Model Groq có khả năng vision |
-| `OPENAI_API_KEY` | bắt buộc khi dùng OpenAI | API key OpenAI dự phòng |
-| `OPENAI_MODEL` | `gpt-5-mini` | Model OpenAI có khả năng vision |
-| `AI_TIMEOUT_SECONDS` | `45` | Timeout gọi nhà cung cấp AI |
-| `MAX_REQUEST_MB` | `8` | Giới hạn request HTTP |
-| `MAX_IMAGE_MB` | `6` | Giới hạn ảnh sau decode base64 |
-
 ## Bảo mật
 
-- **Không** nhập hoặc lưu API key trong extension, `chrome.storage`, source code hay Git.
-- `.env`, virtualenv, `node_modules`, cache Python và `extension/dist` đều bị Git bỏ qua.
-- Extension chỉ có host permission tới HTTP localhost; backend CORS chỉ chấp nhận extension origin và localhost.
-- Backend nên bind `127.0.0.1`. Nếu dùng Docker Compose, mapping cổng cũng chỉ ở `127.0.0.1`.
-- Ảnh vùng chọn được gửi tới OpenAI để xử lý; tránh chọn dữ liệu nhạy cảm ngoài câu hỏi.
+- API key chỉ được lưu cục bộ trong `chrome.storage.local` trên máy của bạn và chỉ được gửi trực tiếp từ background service worker tới `https://api.openai.com`.
+- Content script chạy trên trang web không bao giờ đọc hay tiếp xúc với API key.
+- Extension chỉ yêu cầu `host_permissions` tới `https://api.openai.com/*`.
+- Ảnh vùng chọn được gửi tới OpenAI để xử lý; tránh khoanh dữ liệu nhạy cảm ngoài câu hỏi.
 
 ## Kiểm thử
+
+```bash
+cd extension
+npm run typecheck
+npm run build
+```
+
+Nếu dùng thêm `backend/` tùy chọn (mặc định cũng đã chuyển sang `AI_PROVIDER=openai`, `OPENAI_MODEL=gpt-6.2-sol`):
 
 ```bash
 cd backend
 pip install -r requirements-dev.txt
 pytest -q
-
-cd ../extension
-npm run typecheck
-npm run build
 ```
-
-Test backend mock lời gọi OpenAI, nên không cần API key và không phát sinh chi phí.
